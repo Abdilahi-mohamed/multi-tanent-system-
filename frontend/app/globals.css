@@ -3185,3 +3185,25 @@ td b { color: var(--text); }
 @media (max-width: 360px) {
   .gold-ledger-storefront .store-product-grid { grid-template-columns: 1fr; }
 }
+
+.tenant-storefront-management-page .storefront-workflow-panel { margin-bottom: 16px; border-color: var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.tenant-storefront-management-page .storefront-workflow-panel .panel-heading { min-height: 50px; padding: 0 17px; }
+.storefront-workflow-body { padding: 16px 17px 18px; }
+.storefront-workflow-intro { margin: 0 0 14px; color: var(--text-secondary); font-size: 11px; line-height: 1.6; }
+.storefront-workflow-steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 9px; margin: 0; padding: 0; list-style: none; }
+.storefront-workflow-step { min-width: 0; padding: 12px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); }
+.storefront-workflow-step.planned { border-style: dashed; border-color: var(--gold-line); background: var(--gold-soft); }
+.storefront-workflow-step-top { display: flex; min-height: 23px; align-items: center; gap: 7px; color: var(--gold-hover); }
+.storefront-workflow-step-top > span { color: var(--muted); font-size: 9px; font-weight: 700; }
+.storefront-workflow-step-top > small { margin-left: auto; padding: 3px 5px; border-radius: 20px; background: var(--gold-line); color: var(--gold-hover); font-size: 7px; font-weight: 700; white-space: nowrap; }
+.storefront-workflow-step h3 { margin: 10px 0 5px; color: var(--text); font-size: 10px; line-height: 1.4; }
+.storefront-workflow-step p { margin: 0; color: var(--text-secondary); font-size: 9px; line-height: 1.55; }
+.storefront-workflow-note { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; padding: 10px 11px; border: 1px solid var(--gold-line); border-radius: 8px; background: var(--gold-soft); color: var(--text-secondary); font-size: 9px; line-height: 1.5; }
+.storefront-workflow-note svg { flex: 0 0 auto; color: var(--gold-hover); }
+@media (max-width: 1200px) {
+  .storefront-workflow-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .storefront-workflow-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .storefront-workflow-step { padding: 11px 9px; }
+}
