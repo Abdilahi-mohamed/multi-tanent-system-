@@ -6,7 +6,7 @@ import { api } from "../../../lib/api";
 import { prepareImage } from "../../../lib/prepare-image";
 import { LoadingState, PageHeader, Panel, StatusPill } from "../../../components/AppShell";
 
-const emptyType = { name: "", description: "", imageUrl: "", displayOrder: "0", active: true };
+const emptyType = { name: "", description: "", imageUrl: "", displayOrder: "0", active: true, isPublished: true };
 const formatDate = (value) => new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(new Date(value));
 
 export default function ProductTypesPage() {
@@ -46,7 +46,8 @@ export default function ProductTypesPage() {
       description: productType.description || "",
       imageUrl: productType.imageUrl || "",
       displayOrder: String(productType.displayOrder || 0),
-      active: productType.active
+      active: productType.active,
+      isPublished: productType.isPublished !== false
     } : emptyType);
     setFormError("");
     setShowForm(true);
@@ -140,6 +141,7 @@ export default function ProductTypesPage() {
           <label className="wide-field"><span className="catalog-image-upload-label"><ImagePlus size={14} /> Or upload an image</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadTypeImage} /></label>
           {form.imageUrl && <div className="wide-field catalog-image-preview"><img src={form.imageUrl} alt="Product type preview" /><button type="button" className="text-link" onClick={() => setForm({ ...form, imageUrl: "" })}>Remove image</button></div>}
           <label className="section-active-toggle"><input type="checkbox" checked={form.active} onChange={(event) => setForm({ ...form, active: event.target.checked })} /> Active on public storefront</label>
+          <label className="section-active-toggle"><input type="checkbox" checked={form.isPublished} onChange={(event) => setForm({ ...form, isPublished: event.target.checked })} /> Published in public storefront</label>
         </div>
         {formError && <p className="inline-error" role="alert">{formError}</p>}
         <div className="form-actions"><button type="button" className="button subtle" onClick={() => setShowForm(false)}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : editingId ? "Save changes" : "Create product type"}</button></div>
@@ -153,7 +155,7 @@ export default function ProductTypesPage() {
             <header className="section-card-heading">
               {productType.imageUrl ? <img src={productType.imageUrl} alt="" /> : <span className="section-placeholder"><Archive size={18} /></span>}
               <div><h2>{productType.name}</h2><p>{productType.description || "No type description."}</p></div>
-              <StatusPill tone={productType.active ? "active" : "inactive"}>{productType.active ? "Active" : "Inactive"}</StatusPill>
+              <StatusPill tone={productType.active && productType.isPublished !== false ? "active" : "inactive"}>{productType.active && productType.isPublished !== false ? "Visible" : "Hidden"}</StatusPill>
             </header>
             <div className="section-card-products">
               <b>{typeSections.length} sections</b>
@@ -166,6 +168,7 @@ export default function ProductTypesPage() {
               <button className="icon-button danger-action" title="Move type up" aria-label="Move type up" disabled={index === 0} onClick={() => reorderType(productType, -1)}><ArrowUp size={14} /></button>
               <button className="icon-button danger-action" title="Move type down" aria-label="Move type down" disabled={index === visibleTypes.length - 1} onClick={() => reorderType(productType, 1)}><ArrowDown size={14} /></button>
               <button className="button subtle compact" onClick={() => updateType(productType, { active: !productType.active })}>{productType.active ? "Deactivate" : "Activate"}</button>
+              <button className="button subtle compact" onClick={() => updateType(productType, { isPublished: productType.isPublished === false })}>{productType.isPublished === false ? "Publish" : "Unpublish"}</button>
               <button className="icon-button danger-action" title="Delete product type" aria-label="Delete product type" onClick={() => removeType(productType)}><X size={14} /></button>
             </footer>
           </article>;

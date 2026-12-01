@@ -6,7 +6,7 @@ import { api } from "../../../lib/api";
 import { prepareImage } from "../../../lib/prepare-image";
 import { LoadingState, PageHeader, Panel, StatusPill } from "../../../components/AppShell";
 
-const emptySection = { typeId: "", name: "", description: "", imageUrl: "", displayOrder: "0", active: true };
+const emptySection = { typeId: "", name: "", description: "", imageUrl: "", displayOrder: "0", active: true, isPublished: true };
 
 export default function ProductSectionsPage() {
   const [sections, setSections] = useState([]);
@@ -58,7 +58,8 @@ export default function ProductSectionsPage() {
       description: section.description || "",
       imageUrl: section.imageUrl || "",
       displayOrder: String(section.displayOrder || 0),
-      active: section.active
+      active: section.active,
+      isPublished: section.isPublished !== false
     } : emptySection);
     setFormError("");
     setShowForm(true);
@@ -157,6 +158,7 @@ export default function ProductSectionsPage() {
           <label className="wide-field"><span className="catalog-image-upload-label"><ImagePlus size={14} /> Or upload an image</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadSectionImage} /></label>
           {form.imageUrl && <div className="wide-field catalog-image-preview"><img src={form.imageUrl} alt="Product section preview" /><button type="button" className="text-link" onClick={() => setForm({ ...form, imageUrl: "" })}>Remove image</button></div>}
           <label className="section-active-toggle"><input type="checkbox" checked={form.active} onChange={(event) => setForm({ ...form, active: event.target.checked })} /> Active on public storefront</label>
+          <label className="section-active-toggle"><input type="checkbox" checked={form.isPublished} onChange={(event) => setForm({ ...form, isPublished: event.target.checked })} /> Published in public storefront</label>
         </div>
         {formError && <p className="inline-error" role="alert">{formError}</p>}
         <div className="form-actions"><button type="button" className="button subtle" onClick={() => setShowForm(false)}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : editingId ? "Save changes" : "Create section"}</button></div>
@@ -174,7 +176,7 @@ export default function ProductSectionsPage() {
             <header className="section-card-heading">
               {section.imageUrl ? <img src={section.imageUrl} alt="" /> : <span className="section-placeholder"><Archive size={18} /></span>}
               <div><h2>{section.name}</h2><p className="section-type-label">{typeName}</p><p>{section.description || "No section description."}</p></div>
-              <StatusPill tone={section.active ? "active" : "inactive"}>{section.active ? "Active" : "Inactive"}</StatusPill>
+              <StatusPill tone={section.active && section.isPublished !== false ? "active" : "inactive"}>{section.active && section.isPublished !== false ? "Visible" : "Hidden"}</StatusPill>
             </header>
             <div className="section-card-products">
               <b>{sectionProducts.length} products</b>
@@ -187,6 +189,7 @@ export default function ProductSectionsPage() {
               <button className="icon-button danger-action" title="Move section up" aria-label="Move section up" disabled={typeIndex === 0} onClick={() => reorderSection(section, -1)}><ArrowUp size={14} /></button>
               <button className="icon-button danger-action" title="Move section down" aria-label="Move section down" disabled={typeIndex === typeSections.length - 1} onClick={() => reorderSection(section, 1)}><ArrowDown size={14} /></button>
               <button className="button subtle compact" onClick={() => updateSection(section, { active: !section.active })}>{section.active ? "Deactivate" : "Activate"}</button>
+              <button className="button subtle compact" onClick={() => updateSection(section, { isPublished: section.isPublished === false })}>{section.isPublished === false ? "Publish" : "Unpublish"}</button>
               <button className="icon-button danger-action" title="Delete section" aria-label="Delete section" onClick={() => removeSection(section)}><X size={14} /></button>
             </footer>
           </article>;

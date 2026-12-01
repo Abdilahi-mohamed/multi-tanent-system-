@@ -48,6 +48,8 @@ test("product types, sections, and variants validate with tenant associations", 
 
   assert.equal(type.validateSync(), undefined);
   assert.equal(section.validateSync(), undefined);
+  assert.equal(type.isPublished, true);
+  assert.equal(section.isPublished, true);
   assert.equal(String(section.typeId), String(type._id));
   assert.equal(ProductType.schema.options.timestamps, true);
   assert.equal(product.validateSync(), undefined);

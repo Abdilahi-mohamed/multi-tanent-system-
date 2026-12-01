@@ -314,14 +314,16 @@ const productSectionSchema = z.object({
   description: z.string().trim().max(500).optional().default(""),
   imageUrl: catalogImageSchema.optional().default(""),
   displayOrder: z.number().int().min(0).max(10000).optional().default(0),
-  active: z.boolean().optional().default(true)
+  active: z.boolean().optional().default(true),
+  isPublished: z.boolean().optional().default(true)
 });
 const productTypeSchema = z.object({
   name: z.string().trim().min(2).max(80),
   description: z.string().trim().max(500).optional().default(""),
   imageUrl: catalogImageSchema.optional().default(""),
   displayOrder: z.number().int().min(0).max(10000).optional().default(0),
-  active: z.boolean().optional().default(true)
+  active: z.boolean().optional().default(true),
+  isPublished: z.boolean().optional().default(true)
 });
 const productUpdateSchema = productSchema.partial().refine((input) => Object.keys(input).length > 0, {
   message: "Provide at least one product field to update."
@@ -475,6 +477,143 @@ async function findActiveTenantBySlug(slug) {
   const currentTenant = await Tenant.findOne({ slug: normalizedSlug, status: "active" }).select("_id name slug description category loginPage");
   if (currentTenant) return currentTenant;
   return Tenant.findOne({ previousSlugs: normalizedSlug, status: "active" }).select("_id name slug description category loginPage");
+}
+
+function publicProductFilter(tenantId) {
+  return {
+    tenantId,
+    status: "active",
+    isPublished: { $ne: false }
+  };
+}
+
+function parseStorePage(query) {
+  const page = query.page === undefined ? 1 : Number(query.page);
+  const requestedLimit = query.limit === undefined ? 24 : Number(query.limit);
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(requestedLimit) || requestedLimit < 1) return null;
+  return { page, limit: Math.min(48, requestedLimit) };
+}
+
+function storeProductSort(sortBy) {
+  switch (sortBy) {
+    case "newest":
+      return { createdAt: -1 };
+    case "price-asc":
+      return { price: 1, createdAt: -1 };
+    case "price-desc":
+      return { price: -1, createdAt: -1 };
+    case "featured":
+    default:
+      return { createdAt: -1 };
+  }
+}
+
+function storeProductPriceExpression() {
+  return {
+    $min: [
+      "$price",
+      { $ifNull: ["$promotionalPrice", "$price"] },
+      {
+        $min: {
+          $map: {
+            input: { $ifNull: ["$variants", []] },
+            as: "variant",
+            in: { $ifNull: ["$$variant.price", "$price"] }
+          }
+        }
+      }
+    ]
+  };
+}
+
+async function storeProductPage(tenantId, query, additionalFilters, res, metadata = {}) {
+  const pagination = parseStorePage(query);
+  if (!pagination) {
+    res.status(400).json({ error: "Page and limit must be positive whole numbers." });
+    return null;
+  }
+  const filters = [publicProductFilter(tenantId), additionalFilters].filter(Boolean);
+  const search = typeof query.search === "string" ? query.search.trim().slice(0, 120) : "";
+  if (search) {
+    const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const expression = new RegExp(escapedSearch, "i");
+    filters.push({
+      $or: [
+        { name: expression },
+        { description: expression },
+        { category: expression },
+        { "variants.sku": expression },
+        { "variants.size": expression },
+        { "variants.color": expression }
+      ]
+    });
+  }
+  if (typeof query.category === "string" && query.category.trim()) {
+    filters.push({ category: query.category.trim().slice(0, 80) });
+  }
+  for (const [parameter, field, maxLength] of [
+    ["size", "size", 40],
+    ["color", "color", 40]
+  ]) {
+    if (typeof query[parameter] !== "string" || !query[parameter].trim()) continue;
+    const value = query[parameter].trim().slice(0, maxLength);
+    filters.push({
+      $or: [
+        { [`variants.${field}`]: value },
+        { "variants.attributes": { $elemMatch: { name: new RegExp(`^${field}$`, "i"), value } } }
+      ]
+    });
+  }
+  if (query.availability === "in-stock") filters.push({ "variants.stock": { $gt: 0 } });
+  if (query.availability === "out-of-stock") {
+    filters.push({ variants: { $not: { $elemMatch: { stock: { $gt: 0 } } } } });
+  }
+  const minimumPrice = query.priceMin === undefined ? null : Number(query.priceMin);
+  const maximumPrice = query.priceMax === undefined ? null : Number(query.priceMax);
+  if ((minimumPrice !== null && (!Number.isFinite(minimumPrice) || minimumPrice < 0))
+    || (maximumPrice !== null && (!Number.isFinite(maximumPrice) || maximumPrice < 0))
+    || (minimumPrice !== null && maximumPrice !== null && minimumPrice > maximumPrice)) {
+    res.status(400).json({ error: "Price filters must be non-negative numbers with a minimum no greater than the maximum." });
+    return null;
+  }
+  if (minimumPrice !== null || maximumPrice !== null) {
+    const priceExpression = storeProductPriceExpression();
+    const priceRange = {};
+    if (minimumPrice !== null) priceRange.$gte = [priceExpression, minimumPrice];
+    if (maximumPrice !== null) priceRange.$lte = [priceExpression, maximumPrice];
+    filters.push({ $expr: priceRange });
+  }
+  const filter = filters.length === 1 ? filters[0] : { $and: filters };
+  const sortBy = query.sort;
+  const priceSort = sortBy === "price-asc" || sortBy === "price-desc";
+  const [total, items] = await Promise.all([
+    Product.countDocuments(filter),
+    priceSort
+      ? Product.aggregate([
+        { $match: filter },
+        { $addFields: { __storePrice: storeProductPriceExpression() } },
+        { $sort: { __storePrice: sortBy === "price-asc" ? 1 : -1, createdAt: -1 } },
+        { $skip: (pagination.page - 1) * pagination.limit },
+        { $limit: pagination.limit },
+        { $project: { __storePrice: 0 } }
+      ])
+      : Product.find(filter)
+        .sort(storeProductSort(sortBy))
+        .skip((pagination.page - 1) * pagination.limit)
+        .limit(pagination.limit)
+        .lean()
+  ]);
+  res.json({
+    ...metadata,
+    ...(metadata.section ? { section: { ...metadata.section, productCount: total } } : {}),
+    items,
+    pagination: {
+      ...pagination,
+      total,
+      pages: Math.ceil(total / pagination.limit)
+    }
+  });
+  return items;
 }
 
 async function updateTenantDetails(tenant, updates) {
@@ -3235,15 +3374,201 @@ api.patch("/admin/order-conversations/:id/status", authenticate, requireRole("su
   }
 });
 
+api.get("/store/:slug/product-types", async (req, res, next) => {
+  try {
+    const tenant = await findActiveTenantBySlug(req.params.slug);
+    if (!tenant) return res.status(404).json({ error: "Store not found." });
+    const productTypes = await ProductType.find({
+      tenantId: tenant._id,
+      active: true,
+      isPublished: { $ne: false }
+    }).sort({ displayOrder: 1, createdAt: 1 }).lean();
+    const typeIds = productTypes.map((productType) => productType._id);
+    const sections = typeIds.length
+      ? await ProductSection.find({
+        tenantId: tenant._id,
+        typeId: { $in: typeIds },
+        active: true,
+        isPublished: { $ne: false }
+      }).select("_id typeId").lean()
+      : [];
+    const counts = sections.length
+      ? await Product.aggregate([
+        { $match: { ...publicProductFilter(tenant._id), sectionId: { $in: sections.map((section) => section._id) } } },
+        { $group: { _id: "$sectionId", count: { $sum: 1 } } }
+      ])
+      : [];
+    const productCount = await Product.countDocuments({
+      ...publicProductFilter(tenant._id),
+      $or: [
+        { sectionId: null },
+        { sectionId: { $in: sections.map((section) => section._id) } }
+      ]
+    });
+    const sectionById = new Map(sections.map((section) => [String(section._id), String(section.typeId)]));
+    const countByTypeId = new Map();
+    const sectionCountByTypeId = new Map();
+    for (const section of sections) {
+      const ownerTypeId = String(section.typeId);
+      sectionCountByTypeId.set(ownerTypeId, (sectionCountByTypeId.get(ownerTypeId) || 0) + 1);
+    }
+    for (const count of counts) {
+      const ownerTypeId = sectionById.get(String(count._id));
+      if (ownerTypeId) countByTypeId.set(ownerTypeId, (countByTypeId.get(ownerTypeId) || 0) + count.count);
+    }
+    res.json({
+      productCount,
+      items: productTypes.map((productType) => ({
+        ...productType,
+        sectionCount: sectionCountByTypeId.get(String(productType._id)) || 0,
+        productCount: countByTypeId.get(String(productType._id)) || 0
+      }))
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+api.get("/store/:slug/product-types/:typeId/sections", async (req, res, next) => {
+  try {
+    const tenant = await findActiveTenantBySlug(req.params.slug);
+    if (!tenant) return res.status(404).json({ error: "Store not found." });
+    if (!mongoose.isValidObjectId(req.params.typeId)) return res.status(400).json({ error: "Invalid product type ID." });
+    const typeId = new mongoose.Types.ObjectId(req.params.typeId);
+    const productType = await ProductType.findOne({
+      _id: typeId,
+      tenantId: tenant._id,
+      active: true,
+      isPublished: { $ne: false }
+    }).select("_id");
+    if (!productType) return res.status(404).json({ error: "Product type not found." });
+    const sections = await ProductSection.find({
+      tenantId: tenant._id,
+      typeId,
+      active: true,
+      isPublished: { $ne: false }
+    }).sort({ displayOrder: 1, createdAt: 1 }).lean();
+    const counts = sections.length
+      ? await Product.aggregate([
+        { $match: { ...publicProductFilter(tenant._id), sectionId: { $in: sections.map((section) => section._id) } } },
+        { $group: { _id: "$sectionId", count: { $sum: 1 } } }
+      ])
+      : [];
+    const countBySectionId = new Map(counts.map((count) => [String(count._id), count.count]));
+    res.json({
+      items: sections.map((section) => ({ ...section, productCount: countBySectionId.get(String(section._id)) || 0 }))
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+api.get("/store/:slug/sections/:sectionId/products", async (req, res, next) => {
+  try {
+    const tenant = await findActiveTenantBySlug(req.params.slug);
+    if (!tenant) return res.status(404).json({ error: "Store not found." });
+    if (!mongoose.isValidObjectId(req.params.sectionId)) return res.status(400).json({ error: "Invalid product section ID." });
+    const sectionId = new mongoose.Types.ObjectId(req.params.sectionId);
+    const section = await ProductSection.findOne({
+      _id: sectionId,
+      tenantId: tenant._id,
+      active: true,
+      isPublished: { $ne: false }
+    }).select("_id typeId name description imageUrl displayOrder").lean();
+    if (!section) return res.status(404).json({ error: "Product section not found." });
+    if (section.typeId && !await ProductType.exists({
+      _id: section.typeId,
+      tenantId: tenant._id,
+      active: true,
+      isPublished: { $ne: false }
+    })) {
+      return res.status(404).json({ error: "Product section not found." });
+    }
+    await storeProductPage(tenant._id, req.query, { sectionId }, res, { section });
+  } catch (error) {
+    next(error);
+  }
+});
+
+api.get("/store/:slug/products", async (req, res, next) => {
+  try {
+    const tenant = await findActiveTenantBySlug(req.params.slug);
+    if (!tenant) return res.status(404).json({ error: "Store not found." });
+    const activeTypes = await ProductType.find({
+      tenantId: tenant._id,
+      active: true,
+      isPublished: { $ne: false }
+    }).select("_id").lean();
+    const activeTypeIds = activeTypes.map((productType) => productType._id);
+    let activeSections = await ProductSection.find({
+      tenantId: tenant._id,
+      active: true,
+      isPublished: { $ne: false },
+      $or: [{ typeId: null }, { typeId: { $in: activeTypeIds } }]
+    }).select("_id typeId").lean();
+    let sectionFilter;
+    if (req.query.typeId !== undefined) {
+      if (!mongoose.isValidObjectId(req.query.typeId)) return res.status(400).json({ error: "Invalid product type ID." });
+      const typeId = new mongoose.Types.ObjectId(req.query.typeId);
+      if (!activeTypeIds.some((id) => String(id) === String(typeId))) {
+        return res.status(404).json({ error: "Product type not found." });
+      }
+      activeSections = activeSections.filter((section) => String(section.typeId) === String(typeId));
+      sectionFilter = { sectionId: { $in: activeSections.map((section) => section._id) } };
+    } else {
+      sectionFilter = {
+        $or: [
+          { sectionId: null },
+          { sectionId: { $in: activeSections.map((section) => section._id) } }
+        ]
+      };
+    }
+    let pageQuery = req.query;
+    if (req.query.ids !== undefined) {
+      const requestedIds = [...new Set(String(req.query.ids).split(",").filter(Boolean))];
+      if (!requestedIds.length || requestedIds.length > 48 || requestedIds.some((id) => !mongoose.isValidObjectId(id))) {
+        return res.status(400).json({ error: "Product IDs must contain up to 48 valid product IDs." });
+      }
+      const idFilter = { _id: { $in: requestedIds.map((id) => new mongoose.Types.ObjectId(id)) } };
+      sectionFilter = { $and: [sectionFilter, idFilter] };
+      pageQuery = { ...req.query, limit: Math.max(requestedIds.length, Number(req.query.limit) || requestedIds.length) };
+    }
+    await storeProductPage(tenant._id, pageQuery, sectionFilter, res);
+  } catch (error) {
+    next(error);
+  }
+});
+
 api.get("/store/:slug", async (req, res, next) => {
   try {
     const tenant = await findActiveTenantBySlug(req.params.slug);
     if (!tenant) return res.status(404).json({ error: "Store not found." });
-    const productTypes = await ProductType.find({ tenantId: tenant._id, active: true }).sort({ displayOrder: 1, createdAt: 1 }).lean();
+    if (req.query.catalog === "metadata") {
+      const loginPage = tenant.loginPage?.isPublished
+        ? { ...defaultLoginPageSettings, ...(tenant.loginPage.published || {}) }
+        : { ...defaultLoginPageSettings, companyName: tenant.name };
+      return res.json({
+        tenant: {
+          _id: tenant._id,
+          name: tenant.name,
+          slug: tenant.slug,
+          category: tenant.category,
+          description: tenant.description,
+          loginPage
+        },
+        canonicalSlug: tenant.slug
+      });
+    }
+    const productTypes = await ProductType.find({
+      tenantId: tenant._id,
+      active: true,
+      isPublished: { $ne: false }
+    }).sort({ displayOrder: 1, createdAt: 1 }).lean();
     const activeTypeIds = productTypes.map((productType) => productType._id);
     const sections = await ProductSection.find({
       tenantId: tenant._id,
       active: true,
+      isPublished: { $ne: false },
       $or: [{ typeId: null }, { typeId: { $in: activeTypeIds } }]
     }).sort({ displayOrder: 1, createdAt: 1 }).lean();
     const activeSectionIds = sections.map((section) => section._id);
@@ -3501,13 +3826,18 @@ api.post("/store/:slug/orders", authLimiter, authenticateCustomer, async (req, r
     const productById = new Map(selectedProducts.map((product) => [String(product._id), product]));
     if (selectedProducts.length !== productIds.length) return res.status(409).json({ error: "One or more products are no longer available." });
     const sectionIds = [...new Set(selectedProducts.map((product) => product.sectionId).filter(Boolean).map(String))];
-    const activeTypes = await ProductType.find({ tenantId: tenant._id, active: true }).select("_id").lean();
+    const activeTypes = await ProductType.find({
+      tenantId: tenant._id,
+      active: true,
+      isPublished: { $ne: false }
+    }).select("_id").lean();
     const activeTypeIds = activeTypes.map((productType) => productType._id);
     const activeSections = sectionIds.length
       ? await ProductSection.find({
         _id: { $in: sectionIds },
         tenantId: tenant._id,
         active: true,
+        isPublished: { $ne: false },
         $or: [{ typeId: null }, { typeId: { $in: activeTypeIds } }]
       }).select("_id name typeId").lean()
       : [];
@@ -3547,8 +3877,8 @@ api.post("/store/:slug/orders", authLimiter, authenticateCustomer, async (req, r
       const section = reserved.sectionId ? sectionById.get(String(reserved.sectionId)) : null;
       const sectionIsUnavailable = Boolean(reserved.sectionId) && (
         !section
-        || !await ProductSection.exists({ _id: reserved.sectionId, tenantId: tenant._id, active: true })
-        || Boolean(section.typeId && !await ProductType.exists({ _id: section.typeId, tenantId: tenant._id, active: true }))
+        || !await ProductSection.exists({ _id: reserved.sectionId, tenantId: tenant._id, active: true, isPublished: { $ne: false } })
+        || Boolean(section.typeId && !await ProductType.exists({ _id: section.typeId, tenantId: tenant._id, active: true, isPublished: { $ne: false } }))
       );
       if (sectionIsUnavailable) {
         reservedItems.push({ productId: reserved._id, tenantId: tenant._id, variantId: variant._id, quantity: line.quantity });

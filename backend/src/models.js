@@ -104,7 +104,8 @@ const productTypeSchema = new Schema(
     description: { type: String, default: "", maxlength: 500 },
     imageUrl: { type: String, default: "" },
     displayOrder: { type: Number, default: 0, min: 0 },
-    active: { type: Boolean, default: true }
+    active: { type: Boolean, default: true },
+    isPublished: { type: Boolean, default: true, index: true }
   },
   { timestamps: true }
 );
@@ -119,7 +120,8 @@ const productSectionSchema = new Schema(
     description: { type: String, default: "", maxlength: 500 },
     imageUrl: { type: String, default: "" },
     displayOrder: { type: Number, default: 0, min: 0 },
-    active: { type: Boolean, default: true }
+    active: { type: Boolean, default: true },
+    isPublished: { type: Boolean, default: true, index: true }
   },
   { timestamps: true }
 );
