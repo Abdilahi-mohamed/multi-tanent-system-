@@ -1,18 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import app from "../src/app.js";
+import { Tenant } from "../src/models.js";
 
-test("storefront catalog and checkout APIs require a customer session", async () => {
+test("storefront catalogs are public while checkout APIs require a customer session", async (t) => {
+  t.mock.method(Tenant, "findOne", () => ({ select: async () => null }));
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}/api`;
 
   try {
     const catalogResponse = await fetch(`${baseUrl}/store/example-store`);
-    assert.equal(catalogResponse.status, 401);
-    assert.deepEqual(await catalogResponse.json(), {
-      error: "Sign in with your customer account to continue."
-    });
+    assert.equal(catalogResponse.status, 404);
+    assert.deepEqual(await catalogResponse.json(), { error: "Store not found." });
 
     const checkoutResponse = await fetch(`${baseUrl}/store/example-store/orders`, {
       method: "POST",

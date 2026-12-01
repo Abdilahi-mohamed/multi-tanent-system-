@@ -1,12 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, CheckCircle2, LockKeyhole, MessageCircle, Search, Send, ShoppingBag, Truck, X } from "lucide-react";
+import {
+  ArrowLeft, ArrowRight, CheckCircle2, Grid2X2, Heart, List, LockKeyhole,
+  MessageCircle, Search, Send, ShoppingBag, SlidersHorizontal, UserRound, X
+} from "lucide-react";
 import { api, money } from "../../../lib/api";
 import { StoreSupportChat, StoreSupportNotifications } from "../../../components/StoreSupportChat";
+import "./storefront.css";
 
 const accessKey = (slug) => `aura-order-chat-${slug}`;
 const cartKey = (slug) => `vendora-store-cart-${slug}`;
+const wishlistKey = (slug) => `vendora-store-wishlist-${slug}`;
 const chatDate = (value) => new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 
 function attributesForVariant(variant) {
@@ -37,6 +42,20 @@ export default function StorefrontPage({ params }) {
   const [productId, setProductId] = useState("");
   const [variantId, setVariantId] = useState("");
   const [catalogSearch, setCatalogSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [sizeFilter, setSizeFilter] = useState("");
+  const [colorFilter, setColorFilter] = useState("");
+  const [availabilityFilter, setAvailabilityFilter] = useState("all");
+  const [priceMin, setPriceMin] = useState(null);
+  const [priceMax, setPriceMax] = useState(null);
+  const [sortBy, setSortBy] = useState("featured");
+  const [viewMode, setViewMode] = useState("grid");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [wishlist, setWishlist] = useState([]);
+  const [wishlistReady, setWishlistReady] = useState(false);
+  const [wishlistOnly, setWishlistOnly] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [storeUrl, setStoreUrl] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [cart, setCart] = useState([]);
   const [cartReady, setCartReady] = useState(false);
@@ -60,6 +79,9 @@ export default function StorefrontPage({ params }) {
   const storeLoaded = useRef(false);
 
   useEffect(() => { Promise.resolve(params).then((value) => setSlug(value.slug)); }, [params]);
+  useEffect(() => {
+    if (slug) setStoreUrl(new URL(`/store/${encodeURIComponent(slug)}`, window.location.origin).toString());
+  }, [slug]);
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     const googleError = query.get("customerAuthError");
@@ -112,6 +134,25 @@ export default function StorefrontPage({ params }) {
     setSectionId("");
     setProductId("");
     setVariantId("");
+    setCategoryFilter("");
+    setSizeFilter("");
+    setColorFilter("");
+    setAvailabilityFilter("all");
+    setPriceMin(null);
+    setPriceMax(null);
+    setWishlist([]);
+    setWishlistReady(false);
+    setWishlistOnly(false);
+    const savedWishlist = window.localStorage.getItem(wishlistKey(slug));
+    if (savedWishlist) {
+      try {
+        const parsedWishlist = JSON.parse(savedWishlist);
+        setWishlist(Array.isArray(parsedWishlist) ? parsedWishlist : []);
+      } catch {
+        window.localStorage.removeItem(wishlistKey(slug));
+      }
+    }
+    setWishlistReady(true);
     setCart([]);
     setCartReady(false);
     setOrder(null);
@@ -127,13 +168,10 @@ export default function StorefrontPage({ params }) {
         account = result.customer;
       } catch (reason) {
         if (!active) return;
-        if (reason.status === 401) {
-          const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-          window.location.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+        if (reason.status !== 401) {
+          setError(reason.message);
           return;
         }
-        setError(reason.message);
-        return;
       }
       if (!active) return;
       setCustomerAccount(account);
@@ -196,6 +234,10 @@ export default function StorefrontPage({ params }) {
   }, [slug, loadOrderChat, refreshStorefront]);
 
   useEffect(() => {
+    if (slug && wishlistReady) window.localStorage.setItem(wishlistKey(slug), JSON.stringify(wishlist));
+  }, [wishlist, wishlistReady, slug]);
+
+  useEffect(() => {
     if (!slug || !cartReady) return;
     if (cart.length) window.sessionStorage.setItem(cartKey(slug), JSON.stringify(cart));
     else window.sessionStorage.removeItem(cartKey(slug));
@@ -250,65 +292,71 @@ export default function StorefrontPage({ params }) {
       return belongsToType && (!sectionId || id === sectionId);
     });
   }, [store, typeId, sectionId]);
-  const visibleProducts = useMemo(() => productsInSection.filter((item) =>
-    `${item.name} ${item.category} ${item.description} ${item.variants.map(variantSummary).join(" ")}`
-      .toLowerCase().includes(catalogSearch.trim().toLowerCase())
-  ), [productsInSection, catalogSearch]);
-  const catalogGroups = useMemo(() => {
-    if (!store) return [];
-    const groups = store.productTypes
-      .filter((productType) => !typeId || productType._id === typeId)
-      .map((productType) => ({
-        id: productType._id,
-        title: productType.name,
-        description: productType.description,
-        imageUrl: productType.imageUrl,
-        sections: store.sections
-          .filter((section) => String(section.typeId?._id || section.typeId || "") === productType._id
-            && (!sectionId || section._id === sectionId))
-          .map((section) => ({
-            ...section,
-            products: visibleProducts.filter((item) => (item.sectionId?._id || item.sectionId || "") === section._id)
-          }))
-      }));
-    const legacySections = store.sections
-      .filter((section) => !section.typeId && (!sectionId || section._id === sectionId))
-      .map((section) => ({
-        ...section,
-        products: visibleProducts.filter((item) => (item.sectionId?._id || item.sectionId || "") === section._id)
-      }));
-    if (legacySections.length) {
-      groups.push({
-        id: "legacy-sections",
-        title: store.tenant.category || "Store",
-        description: "",
-        imageUrl: "",
-        sections: legacySections
-      });
-    }
-    if (!sectionId) {
-      const categories = [...new Set(visibleProducts
-        .filter((item) => !(item.sectionId?._id || item.sectionId))
-        .map((item) => item.category || "Other"))];
-      if (categories.length) {
-        groups.push({
-          id: "uncategorized-products",
-          title: store.tenant.category || "Store",
-          description: "",
-          imageUrl: "",
-          sections: categories.map((category) => ({
-            id: `category:${category}`,
-            name: category,
-            description: "",
-            imageUrl: "",
-            products: visibleProducts.filter((item) =>
-              !(item.sectionId?._id || item.sectionId) && (item.category || "Other") === category)
-          }))
-        });
-      }
-    }
-    return groups;
-  }, [store, typeId, sectionId, visibleProducts]);
+  const productPrice = (item) => {
+    const prices = item.variants.map((option) => option.price ?? item.price);
+    const regular = prices.length ? Math.min(...prices) : item.price;
+    return item.promotionalPrice == null ? regular : Math.min(regular, item.promotionalPrice);
+  };
+  const productStock = (item) => item.variants.reduce((total, option) => total + option.stock, 0);
+  const productAttributeValues = (item, key) => [...new Set(item.variants.flatMap((option) =>
+    attributesForVariant(option)
+      .filter((attribute) => attribute.name.toLowerCase() === key)
+      .map((attribute) => attribute.value)
+  ).filter(Boolean))];
+  const allPrices = store?.products.flatMap((item) => [
+    ...item.variants.map((option) => option.price ?? item.price),
+    ...(item.promotionalPrice == null ? [] : [item.promotionalPrice])
+  ]) || [];
+  const priceBounds = {
+    min: allPrices.length ? Math.floor(Math.min(...allPrices)) : 0,
+    max: allPrices.length ? Math.ceil(Math.max(...allPrices)) : 0
+  };
+  const filterPriceMin = priceMin ?? priceBounds.min;
+  const filterPriceMax = priceMax ?? priceBounds.max;
+  const categories = [...new Set((store?.products || []).map((item) =>
+    categoryForProduct(item)
+  ))];
+  const sizes = [...new Set((store?.products || []).flatMap((item) =>
+    [...productAttributeValues(item, "size"), ...productAttributeValues(item, "number")]
+  ))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const colors = [...new Set((store?.products || []).flatMap((item) => productAttributeValues(item, "color")))]
+    .sort((a, b) => a.localeCompare(b));
+  const filteredProducts = useMemo(() => {
+    const filtered = productsInSection.filter((item) => {
+      const category = categoryForProduct(item);
+      const matchesSearch = `${item.name} ${category} ${item.description} ${item.variants.map(variantSummary).join(" ")}`
+        .toLowerCase().includes(catalogSearch.trim().toLowerCase());
+      const matchesPrice = productPrice(item) >= filterPriceMin && productPrice(item) <= filterPriceMax;
+      const matchesAvailability = availabilityFilter === "all"
+        || (availabilityFilter === "in-stock" ? productStock(item) > 0 : productStock(item) === 0);
+      const matchesSize = !sizeFilter
+        || productAttributeValues(item, "size").includes(sizeFilter)
+        || productAttributeValues(item, "number").includes(sizeFilter);
+      const matchesColor = !colorFilter || productAttributeValues(item, "color").includes(colorFilter);
+      return matchesSearch
+        && (!categoryFilter || category === categoryFilter)
+        && matchesPrice
+        && matchesAvailability
+        && matchesSize
+        && matchesColor
+        && (!wishlistOnly || wishlist.includes(item._id));
+    });
+    if (sortBy === "price-asc") filtered.sort((a, b) => productPrice(a) - productPrice(b));
+    if (sortBy === "price-desc") filtered.sort((a, b) => productPrice(b) - productPrice(a));
+    if (sortBy === "newest") filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    return filtered;
+  }, [productsInSection, store, catalogSearch, categoryFilter, filterPriceMin, filterPriceMax,
+    availabilityFilter, sizeFilter, colorFilter, wishlistOnly, wishlist, sortBy]);
+  const pageSize = 12;
+  const pageCount = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
+  const pageProducts = filteredProducts.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  function categoryForProduct(item) {
+    const sectionId = item.sectionId?._id || item.sectionId;
+    return item.category
+      || store?.sections.find((section) => section._id === sectionId)?.name
+      || store?.tenant.category
+      || "Other";
+  }
   const product = useMemo(() =>
     productsInSection.find((item) => item._id === productId) || productsInSection[0],
   [productsInSection, productId]);
@@ -323,8 +371,9 @@ export default function StorefrontPage({ params }) {
         .filter((attribute) => attribute.name.toLowerCase() === key)
         .map((attribute) => attribute.value)))]
     }));
-  const attributeValue = (item, key) =>
-    attributesForVariant(item).find((attribute) => attribute.name.toLowerCase() === key)?.value || "";
+  function attributeValue(item, key) {
+    return attributesForVariant(item).find((attribute) => attribute.name.toLowerCase() === key)?.value || "";
+  }
   const matchingOptions = variants.filter((item) =>
     attributeOptions.every(({ key }) => attributeValue(item, key) === attributeValue(variant || {}, key))
   );
@@ -342,8 +391,50 @@ export default function StorefrontPage({ params }) {
     return total + price * line.quantity;
   }, 0);
   const cartCount = cart.reduce((total, line) => total + line.quantity, 0);
-  const stockCount = store?.products.reduce((total, item) =>
-    total + item.variants.reduce((stock, option) => stock + option.stock, 0), 0) || 0;
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [typeId, sectionId, catalogSearch, categoryFilter, sizeFilter, colorFilter, availabilityFilter,
+    priceMin, priceMax, wishlistOnly, sortBy]);
+
+  useEffect(() => {
+    if (currentPage > pageCount) setCurrentPage(pageCount);
+  }, [currentPage, pageCount]);
+
+  function clearFilters() {
+    setCategoryFilter("");
+    setSizeFilter("");
+    setColorFilter("");
+    setAvailabilityFilter("all");
+    setPriceMin(null);
+    setPriceMax(null);
+    setCatalogSearch("");
+    setTypeId("");
+    setSectionId("");
+    setWishlistOnly(false);
+  }
+
+  function toggleWishlist(itemId) {
+    setWishlist((current) => current.includes(itemId)
+      ? current.filter((id) => id !== itemId)
+      : [...current, itemId]);
+  }
+
+  function quickAddToCart(item) {
+    const availableVariant = item.variants.find((option) => option.stock > 0);
+    if (!availableVariant) return;
+    const existing = cart.find((line) => line.productId === item._id && line.variantId === availableVariant._id);
+    if ((existing?.quantity || 0) + 1 > availableVariant.stock) {
+      setOrderError("Cart quantity exceeds the available stock for this option.");
+      return;
+    }
+    setProductId(item._id);
+    setVariantId(availableVariant._id);
+    setQuantity(1);
+    setCart((current) => existing
+      ? current.map((line) => line === existing ? { ...line, quantity: line.quantity + 1 } : line)
+      : [...current, { productId: item._id, variantId: availableVariant._id, quantity: 1 }]);
+    setOrderError("");
+  }
 
   function chooseType(id) {
     setTypeId(id);
@@ -385,25 +476,34 @@ export default function StorefrontPage({ params }) {
     setQuantity(1);
   }
 
-  function renderProductCards(group) {
-    return group.products.map((item) => {
+  function renderProductCards(items) {
+    return items.map((item) => {
       const prices = item.variants.map((option) => option.price ?? item.price);
-      const basePrice = prices.length ? Math.min(item.price, ...prices) : item.price;
-      const productPrice = item.promotionalPrice == null ? basePrice : Math.min(basePrice, item.promotionalPrice);
+      const basePrice = prices.length ? Math.min(...prices) : item.price;
+      const currentPrice = productPrice(item);
       const itemStock = item.variants.reduce((total, option) => total + option.stock, 0);
       const colorValues = [...new Set(item.variants.map((option) => attributeValue(option, "color")).filter(Boolean))].slice(0, 5);
       const sizeValues = [...new Set(item.variants.map((option) => attributeValue(option, "size") || attributeValue(option, "number")).filter(Boolean))].slice(0, 7);
-      return <button className={`store-product ${product?._id === item._id ? "selected" : ""}`} aria-pressed={product?._id === item._id} onClick={() => chooseProduct(item._id)} key={item._id}>
-        <div className="store-product-image">{item.imageUrl || item.images?.[0] ? <img src={item.imageUrl || item.images[0]} alt={item.name} /> : <ShoppingBag size={26} />}<span className="store-product-tag">{group.title}</span><span className="store-product-stock">{itemStock > 0 ? `${itemStock} available` : "Out of stock"}</span></div>
+      const discounted = currentPrice < basePrice;
+      const category = categoryForProduct(item);
+      return <article className={`store-product ${product?._id === item._id ? "selected" : ""}`} key={item._id}>
+        <div className="store-product-image">
+          <button type="button" className="store-product-image-button" onClick={() => chooseProduct(item._id)} aria-label={`View ${item.name}`}>
+            {item.imageUrl || item.images?.[0] ? <img src={item.imageUrl || item.images[0]} alt={item.name} /> : <ShoppingBag size={26} />}
+          </button>
+          {discounted && <span className="store-product-tag">Sale</span>}
+          <button type="button" className={`store-wishlist-button ${wishlist.includes(item._id) ? "active" : ""}`} onClick={() => toggleWishlist(item._id)} aria-label={`${wishlist.includes(item._id) ? "Remove" : "Add"} ${item.name} ${wishlist.includes(item._id) ? "from" : "to"} wishlist`} aria-pressed={wishlist.includes(item._id)}><Heart size={17} fill={wishlist.includes(item._id) ? "currentColor" : "none"} /></button>
+          {itemStock === 0 && <span className="store-product-stock sold-out">Sold out</span>}
+        </div>
         <div className="store-product-copy">
+          <small className="store-product-category">{category}</small>
           <b>{item.name}</b>
-          <p className="store-product-description">{item.description || `Explore ${item.name} from ${store.tenant.name}. Select an available option to see current stock.`}</p>
-          <div className="store-product-price-row"><span>From <strong>{money(productPrice)}</strong></span><small>{itemStock > 0 ? `${itemStock} in stock` : "Out of stock"}</small></div>
+          <div className="store-product-price-row"><span>{money(currentPrice)}</span>{discounted && <del>{money(basePrice)}</del>}</div>
           {colorValues.length > 0 && <div className="store-product-swatches" aria-label={`Available colors: ${colorValues.join(", ")}`}>{colorValues.map((value) => <i className={`color-dot color-${value.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`} title={value} key={value} />)}</div>}
           {sizeValues.length > 0 && <div className="store-product-sizes" aria-label={`Available sizes: ${sizeValues.join(", ")}`}>{sizeValues.map((value) => <small key={value}>{value}</small>)}</div>}
-          <span className="store-product-configure">{product?._id === item._id ? "Selected" : "Select product"} <ArrowRight size={13} /></span>
+          <button type="button" className="store-quick-add" onClick={() => quickAddToCart(item)} disabled={itemStock === 0}><ShoppingBag size={14} /> {itemStock === 0 ? "Sold out" : "Quick add"}</button>
         </div>
-      </button>;
+      </article>;
     });
   }
 
@@ -558,48 +658,78 @@ export default function StorefrontPage({ params }) {
     }
   }
 
-  if (error) return <main className="storefront-page gold-ledger-storefront"><div className="state-box"><b>Store unavailable</b><p>{error}</p></div></main>;
-  if (!store) return <main className="storefront-page gold-ledger-storefront"><div className="screen-message">Loading storefront…</div></main>;
+  if (error) return <main className="storefront-page vendora-shop"><div className="state-box"><b>Store unavailable</b><p>{error}</p></div></main>;
+  if (!store) return <main className="storefront-page vendora-shop"><div className="screen-message">Loading storefront…</div></main>;
 
-  return <main className="storefront-page gold-ledger-storefront">
-    <header className="storefront-header"><a href={`/store/${slug}`} className="store-brand"><span className="brand-mark">{store.tenant.name.trim().charAt(0).toUpperCase() || "S"}</span><span><b>{store.tenant.name}</b><small>POWERED BY VENDORA</small></span><span className="store-verified"><CheckCircle2 size={12} /> Verified Store</span></a><div className="storefront-header-actions">{customerAccount ? <><span className="store-customer-name">{customerAccount.name}</span><a className="store-my-orders" href="/customer/orders">My orders</a></> : <a className="store-customer-name" href={`/login?returnTo=${encodeURIComponent(`/store/${slug}`)}`}>Sign in</a>}<a className="button subtle compact store-support-link" href="#support-hub"><MessageCircle size={14} /> Support</a><StoreSupportNotifications slug={slug} /><button className="button primary compact store-cart-nav" type="button" onClick={() => document.getElementById("order-configurator")?.scrollIntoView({ behavior: "smooth", block: "start" })}><ShoppingBag size={14} /> Cart ({cartCount})</button>{customerAccount && <button type="button" className="store-signout" onClick={signOutCustomer} disabled={authBusy}>Sign out</button>}</div></header>
-    <section className="store-intro"><div className="store-hero-copy"><p className="eyebrow"><span /> WELCOME TO {store.tenant.name.toUpperCase()} OFFICIAL STORE</p><h1>{store.tenant.name}</h1><p>{store.tenant.description || "Discover quality fashion and everyday essentials, delivered directly to your door."}</p><small className="store-hero-description">Shop directly from {store.tenant.name}, with order updates and support available throughout your purchase.</small></div><div className="store-hero-stats"><div><span className="hero-stat-icon"><ShoppingBag size={15} /></span><b>{stockCount}+</b><span>Items in stock now</span></div><div><span className="hero-stat-icon"><MessageCircle size={15} /></span><b>24/7 <i>ONLINE</i></b><span>Order chat support</span></div><div><span className="hero-stat-icon"><Truck size={15} /></span><b>Store delivery</b><span>Delivery details at checkout</span></div></div></section>
+  const storeLogo = store.tenant.loginPage?.logo;
+  return <main className="storefront-page vendora-shop">
+    <header className="storefront-header">
+      <a href={`/store/${slug}`} className="store-brand" aria-label={`${store.tenant.name} home`}>
+        {storeLogo ? <img className="store-logo-image" src={storeLogo} alt="" /> : <span className="brand-mark">{store.tenant.name.trim().charAt(0).toUpperCase() || "S"}</span>}
+        <b>{store.tenant.name}</b>
+      </a>
+      <nav className="store-main-nav" aria-label="Main navigation">
+        <a href="#top">Home</a><a className="active" href="#shop">Shop</a><a href="#categories">Categories</a><a href="#about">About</a>
+      </nav>
+      <label className="store-header-search"><Search size={16} /><input type="search" aria-label="Search products" placeholder="Search products..." value={catalogSearch} onChange={(event) => setCatalogSearch(event.target.value)} /></label>
+      <div className="storefront-header-actions">
+        <a className="store-account-link" href={customerAccount ? "/customer/orders" : `/login?returnTo=${encodeURIComponent(`/store/${slug}`)}`} aria-label={customerAccount ? "My orders" : "Sign in"}><UserRound size={19} /></a>
+        <button type="button" className={`store-header-icon ${wishlistOnly ? "active" : ""}`} onClick={() => setWishlistOnly((current) => !current)} aria-label={wishlistOnly ? "Show all products" : "Show wishlist"} aria-pressed={wishlistOnly}><Heart size={19} fill={wishlistOnly ? "currentColor" : "none"} /></button>
+        <button className="button primary compact store-cart-nav" type="button" onClick={() => document.getElementById("order-configurator")?.scrollIntoView({ behavior: "smooth", block: "start" })}><ShoppingBag size={16} /><span>Cart</span><b>{cartCount}</b></button>
+        {customerAccount && <button type="button" className="store-signout" onClick={signOutCustomer} disabled={authBusy}>Sign out</button>}
+      </div>
+    </header>
+    <div id="top" className="store-breadcrumb"><a href="#top">Home</a><span>/</span><b>Shop</b></div>
+    <section className="store-intro">
+      <p className="eyebrow"><span /> THE {store.tenant.name.toUpperCase()} COLLECTION</p>
+      <h1>Discover Our Collection</h1>
+      <p>Explore quality products selected just for you.</p>
+    </section>
     {order && <section className="order-confirmation"><CheckCircle2 size={30} /><h2>Order received</h2><p>Your order <b>{order.orderNumber}</b> was saved for this store.</p><div className="confirmation-details"><span>Amount</span><b>{money(order.total)}</b><span>Payment</span><b className="warning-text">Pending verification</b></div><p className="footnote">No payment provider is connected. Your order is not marked paid. Use Order Support below to discuss this order with the business.</p><a className="button subtle" href="/customer/orders">View my orders</a></section>}
-    <div className="storefront-grid">
+    <nav id="categories" className="store-category-nav" aria-label="Product categories">
+      <button className={!typeId ? "selected" : ""} onClick={() => chooseType("")}>All products</button>
+      {store.productTypes.map((productType) => <button className={typeId === productType._id ? "selected" : ""} onClick={() => chooseType(productType._id)} key={productType._id}>{productType.name}</button>)}
+    </nav>
+    <div className="storefront-grid" id="shop">
+      <aside className={`store-filter-sidebar ${filtersOpen ? "open" : ""}`} aria-label="Product filters">
+        <div className="store-filter-heading"><h2>Filters</h2><button type="button" onClick={clearFilters}>Clear all</button><button type="button" className="store-filter-close" onClick={() => setFiltersOpen(false)} aria-label="Close filters"><X size={17} /></button></div>
+        <label className="store-filter-search"><Search size={15} /><input type="search" aria-label="Filter products" placeholder="Search products" value={catalogSearch} onChange={(event) => setCatalogSearch(event.target.value)} /></label>
+        <section className="store-filter-group"><h3>Category</h3>{categories.map((category) => <label className="store-filter-option" key={category}><input type="checkbox" checked={categoryFilter === category} onChange={() => setCategoryFilter(categoryFilter === category ? "" : category)} /><span>{category}</span></label>)}</section>
+        <section className="store-filter-group store-price-filter">
+          <h3>Price range</h3>
+          <label>Minimum <input aria-label="Minimum price" type="range" min={priceBounds.min} max={Math.max(priceBounds.max, priceBounds.min + 1)} value={filterPriceMin} onChange={(event) => setPriceMin(Math.min(Number(event.target.value), filterPriceMax))} /></label>
+          <label>Maximum <input aria-label="Maximum price" type="range" min={priceBounds.min} max={Math.max(priceBounds.max, priceBounds.min + 1)} value={filterPriceMax} onChange={(event) => setPriceMax(Math.max(Number(event.target.value), filterPriceMin))} /></label>
+          <div className="store-price-values"><span>{money(filterPriceMin)}</span><span>{money(filterPriceMax)}</span></div>
+        </section>
+        {sizes.length > 0 && <section className="store-filter-group"><h3>Size</h3><div className="store-filter-chips">{sizes.map((size) => <button type="button" className={sizeFilter === size ? "selected" : ""} onClick={() => setSizeFilter(sizeFilter === size ? "" : size)} aria-pressed={sizeFilter === size} key={size}>{size}</button>)}</div></section>}
+        {colors.length > 0 && <section className="store-filter-group"><h3>Color</h3><div className="store-filter-color-list">{colors.map((color) => <label className="store-filter-option" key={color}><input type="checkbox" checked={colorFilter === color} onChange={() => setColorFilter(colorFilter === color ? "" : color)} /><span className={`color-dot color-${color.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`} /><span>{color}</span></label>)}</div></section>}
+        <section className="store-filter-group"><h3>Availability</h3>{[["all", "All products"], ["in-stock", "In stock"], ["out-of-stock", "Out of stock"]].map(([value, label]) => <label className="store-filter-option" key={value}><input type="radio" name="product-availability" checked={availabilityFilter === value} onChange={() => setAvailabilityFilter(value)} /><span>{label}</span></label>)}</section>
+        <button type="button" className="store-filter-apply" onClick={() => setFiltersOpen(false)}>Show {filteredProducts.length} products</button>
+      </aside>
       <section className="store-collection">
-        <div className="store-section-head"><div><p className="eyebrow">THE COLLECTION</p><h2>Shop collection</h2></div><span>Showing {visibleProducts.length} of {store.products.length} items</span></div>
-        <label className="store-catalog-search"><Search size={16} /><input type="search" aria-label="Search products" placeholder="Search products and options (e.g. surwaal, router, 4G)..." value={catalogSearch} onChange={(event) => setCatalogSearch(event.target.value)} /><kbd>Ctrl + K</kbd></label>
-        {store.productTypes?.length > 0 && <nav className="store-section-tabs store-type-tabs" aria-label="Product types">
-          <button className={!typeId ? "selected" : ""} onClick={() => chooseType("")}>All products</button>
-          {store.productTypes.map((productType) => <button className={typeId === productType._id ? "selected" : ""} onClick={() => chooseType(productType._id)} key={productType._id}>{productType.name}</button>)}
-        </nav>}
-        {store.sections?.length > 0 && <nav className="store-section-tabs store-subsection-tabs" aria-label="Product sections">
-          <button className={!sectionId ? "selected" : ""} onClick={() => chooseSection("")}>All sections</button>
-          {store.sections
-            .filter((section) => !typeId || String(section.typeId?._id || section.typeId || "") === typeId)
-            .map((section) => <button className={sectionId === section._id ? "selected" : ""} onClick={() => chooseSection(section._id)} key={section._id}>{section.name}</button>)}
-        </nav>}
-        <div className="store-catalog-sections">
-          {catalogGroups.map((group) => <section className="store-catalog-type" key={group.id}>
-            <header className="store-catalog-type-heading">
-              {group.imageUrl && <img src={group.imageUrl} alt="" />}
-              <div><p className="eyebrow">PRODUCT TYPE</p><h3>{group.title}</h3>{group.description && <p>{group.description}</p>}</div>
-              <span>{group.sections.reduce((total, section) => total + section.products.length, 0)} products</span>
-            </header>
-            {group.sections.map((section) => <section className="store-catalog-section" key={section._id || section.id}>
-              <header className="store-catalog-section-heading">
-                {section.imageUrl && <img src={section.imageUrl} alt="" />}
-                <div><p className="eyebrow">SECTION</p><h4>{section.name}</h4>{section.description && <p>{section.description}</p>}</div>
-                <span>{section.products.length} products</span>
-              </header>
-              {section.products.length ? <div className="store-product-grid">{renderProductCards({ ...section, title: section.name, products: section.products })}</div>
-                : <p className="store-empty-section">{catalogSearch ? "No products in this section match your search." : "Products will appear here when they are published."}</p>}
-            </section>)}
-            {!group.sections.length && <p className="store-empty-section">Sections and products will appear here when they are added.</p>}
-          </section>)}
-          {!catalogGroups.length && <div className="empty-state">{store.products.length ? "No products match your search." : "This store has no published products yet."}</div>}
+        <div className="store-section-head">
+          <div><p className="eyebrow">CURATED FOR YOU</p><h2>{typeId ? store.productTypes.find((item) => item._id === typeId)?.name : "All products"}</h2></div>
+          <span>Showing {filteredProducts.length ? (currentPage - 1) * pageSize + 1 : 0}–{Math.min(currentPage * pageSize, filteredProducts.length)} of {filteredProducts.length} products</span>
         </div>
+        <div className="store-catalog-toolbar">
+          <button type="button" className="store-mobile-filter-toggle" onClick={() => setFiltersOpen(true)}><SlidersHorizontal size={15} /> Filters</button>
+          <span className="store-result-count">{filteredProducts.length} products</span>
+          <label className="store-sort-control">Sort by <select aria-label="Sort products" value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="featured">Featured</option><option value="newest">Newest</option><option value="price-asc">Price: Low to High</option><option value="price-desc">Price: High to Low</option></select></label>
+          <div className="store-view-toggle" role="group" aria-label="Product layout">
+            <button type="button" className={viewMode === "grid" ? "selected" : ""} onClick={() => setViewMode("grid")} aria-label="Grid view" aria-pressed={viewMode === "grid"}><Grid2X2 size={16} /></button>
+            <button type="button" className={viewMode === "list" ? "selected" : ""} onClick={() => setViewMode("list")} aria-label="List view" aria-pressed={viewMode === "list"}><List size={17} /></button>
+          </div>
+        </div>
+        {pageProducts.length
+          ? <div className={`store-product-grid ${viewMode === "list" ? "list-view" : ""}`}>{renderProductCards(pageProducts)}</div>
+          : <div className="store-empty-products"><ShoppingBag size={24} /><b>{store.products.length ? "No products match these filters" : "Your collection is on its way"}</b><p>{store.products.length ? "Try adjusting or clearing your filters to see more products." : "Published products from this store will appear here."}</p>{store.products.length > 0 && <button type="button" onClick={clearFilters}>Clear filters</button>}</div>}
+        {pageCount > 1 && <nav className="store-pagination" aria-label="Product pages">
+          <button type="button" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={currentPage === 1}><ArrowLeft size={14} /> Previous</button>
+          {Array.from({ length: pageCount }, (_, index) => index + 1).map((page) => <button type="button" className={currentPage === page ? "selected" : ""} aria-current={currentPage === page ? "page" : undefined} onClick={() => setCurrentPage(page)} key={page}>{page}</button>)}
+          <button type="button" onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))} disabled={currentPage === pageCount}>Next <ArrowRight size={14} /></button>
+        </nav>}
       </section>
+    </div>
       <section className="checkout-card" id="order-configurator"><div className="store-checkout-card-accent" /><p className="eyebrow"><LockKeyhole size={11} /> SECURE ORDER</p><div className="store-checkout-title"><h2>Complete your order</h2><span>{cartCount} {cartCount === 1 ? "Item" : "Items"}</span></div>{product ? <><div className="checkout-product">{imageList[0] ? <img src={imageList[0]} alt="" /> : <span className="checkout-product-placeholder"><ShoppingBag size={19} /></span>}<span className="checkout-product-copy"><b>{product.name}</b><small>{product.description || `Selected from ${store.tenant.name}`}</small><small className="checkout-product-ready"><i /> {variant?.stock > 0 ? "Ready to order" : "Currently unavailable"}</small></span><strong>{money(displayPrice)}<small> / unit</small></strong></div>
         <form onSubmit={submitOrder}>
           {attributeOptions.map(({ key, name, values }) => {
@@ -667,7 +797,6 @@ export default function StorefrontPage({ params }) {
           {customerAccount && <button className="button primary full-width" type="submit" disabled={busy || cart.length === 0}>{busy ? "Placing order…" : <>Place order · {money(cartTotal)} <ArrowRight size={15} /></>}</button>}
         </form></> : <div className="empty-state">Choose an available product to continue.</div>}
       </section>
-    </div>
     <section className="store-support-hub" id="support-hub">
       <header className="store-support-hub-heading"><div><p className="eyebrow">HERE WHEN YOU NEED US</p><h2>Support, made simple</h2></div><div className="store-support-tabs" role="tablist" aria-label="Support options"><button type="button" role="tab" aria-selected={supportTab === "order"} className={supportTab === "order" ? "active" : ""} onClick={() => setSupportTab("order")}>Order Support</button><button type="button" role="tab" aria-selected={supportTab === "platform"} className={supportTab === "platform" ? "active" : ""} onClick={() => setSupportTab("platform")}>Contact Super Admin</button></div></header>
       {supportTab === "platform" ? <StoreSupportChat slug={slug} /> : <section className="store-customer-support">
@@ -683,6 +812,15 @@ export default function StorefrontPage({ params }) {
       </form>}
       {chatError && <p className="inline-error" role="alert">{chatError}</p>}
     </section>}</section>
-    <footer className="storefront-footer">Store orders are saved by the business backend. Payment verification is not available until a provider is configured.</footer>
+    <footer className="storefront-footer">
+      <div className="store-footer-main">
+        <section id="about" className="store-footer-about"><a href={`/store/${slug}`} className="store-footer-brand">{store.tenant.name}</a><p>{store.tenant.description || `Discover the ${store.tenant.name} collection, thoughtfully selected for everyday living.`}</p><small>© {new Date().getFullYear()} {store.tenant.name}. All rights reserved.</small></section>
+        <section><h2>Customer care</h2><a href="#support-hub">Contact support</a><a href="/customer/orders">Track your order</a><a href="#support-hub">FAQs</a></section>
+        <section><h2>Shipping & returns</h2><a href="#support-hub">Delivery information</a><a href="#support-hub">Returns & exchanges</a><p>Our team can help with delivery and return questions.</p></section>
+        <section><h2>Share this store</h2><a href={storeUrl ? `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(storeUrl)}` : undefined} target="_blank" rel="noreferrer">Facebook</a><a href={storeUrl ? `https://wa.me/?text=${encodeURIComponent(`${store.tenant.name}: ${storeUrl}`)}` : undefined} target="_blank" rel="noreferrer">WhatsApp</a><a href={storeUrl ? `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(storeUrl)}` : undefined} target="_blank" rel="noreferrer">LinkedIn</a></section>
+        <section className="store-footer-newsletter"><h2>Stay in the know</h2><p>Discover new arrivals and highlights from {store.tenant.name}.</p><a className="store-newsletter-link" href="#shop">Explore the latest collection <ArrowRight size={14} /></a></section>
+      </div>
+      <div className="store-footer-bottom"><span>Secure ordering · Customer support available</span><span>Powered by Vendora</span></div>
+    </footer>
   </main>;
 }

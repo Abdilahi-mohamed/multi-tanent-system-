@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   ArrowUpRight, ClipboardCopy, ExternalLink, Link2, Palette,
-  Share2, ShoppingBag, Store
+  Share2, ShoppingBag, Store, Tags
 } from "lucide-react";
 import { PageHeader, Panel, StatusPill } from "../../../components/AppShell";
 import { api } from "../../../lib/api";
@@ -51,13 +51,14 @@ export default function StoreSettingsPage() {
   }
 
   return <div className="page-content tenant-storefront-management-page">
-    <PageHeader eyebrow="STOREFRONT" title="Storefront Management" description="Manage your public storefront, customer login branding, and sharing links." />
+    <PageHeader eyebrow="STOREFRONT" title="Storefront Management" description="Manage the public shop customers see, organize its catalog, and share your store link." />
     {error && <p className="inline-error" role="alert">{error}</p>}
     <div className="settings-grid storefront-management-grid">
-      <Panel title="Catalog">
-        <div className="setting-row"><Store /><div><b>Manage your storefront</b><p>Keep your catalog current and review the products and sections customers can browse in your public store.</p></div></div>
+      <Panel title="Catalog & storefront">
+        <div className="setting-row"><Store /><div><b>Manage your public shop</b><p>Published products and active sections appear in your branded storefront. Organize product types, sections, and inventory from here.</p></div></div>
         <div className="storefront-card-actions">
           <a className="button subtle compact" href="/dashboard/products"><ShoppingBag size={13} /> Manage products</a>
+          <a className="button subtle compact" href="/dashboard/product-types"><Tags size={13} /> Product types</a>
           <a className="button subtle compact" href="/dashboard/sections"><Store size={13} /> Manage sections</a>
         </div>
       </Panel>
