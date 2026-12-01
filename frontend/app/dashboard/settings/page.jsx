@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import {
-  ArrowUpRight, ClipboardCopy, ExternalLink, Link2, Palette,
-  Share2, ShoppingBag, Store, Tags
+  ArrowUpRight, Boxes, ClipboardCopy, CreditCard, ExternalLink, Link2, Palette,
+  Share2, ShoppingBag, SlidersHorizontal, Store, Tags
 } from "lucide-react";
 import { PageHeader, Panel, StatusPill } from "../../../components/AppShell";
 import { api } from "../../../lib/api";
@@ -27,6 +27,14 @@ export default function StoreSettingsPage() {
     : "";
   const shareText = `Visit ${tenant?.name || "our store"}: ${storeUrl}`;
   const encodedUrl = encodeURIComponent(storeUrl);
+  const workflowSteps = [
+    { title: "Product management", description: "Create and maintain the products in your catalog.", icon: ShoppingBag },
+    { title: "Product types", description: "Group products into types such as Clothing or Electronics.", icon: Tags },
+    { title: "Sections", description: "Organize each type into sections such as Men, Women, or Phones.", icon: Boxes },
+    { title: "Dynamic Form Builder", description: "Add fields, configure them, preview, and publish a form for each section.", icon: SlidersHorizontal, planned: true },
+    { title: "Public storefront", description: "Customers browse your published products and section details.", icon: Store },
+    { title: "Cart → Checkout → Payment", description: "Customers continue through the existing order and payment flow.", icon: CreditCard }
+  ];
 
   async function copyStoreUrl() {
     try {
@@ -53,6 +61,19 @@ export default function StoreSettingsPage() {
   return <div className="page-content tenant-storefront-management-page">
     <PageHeader eyebrow="STOREFRONT" title="Storefront Management" description="Manage the public shop customers see, organize its catalog, and share your store link." />
     {error && <p className="inline-error" role="alert">{error}</p>}
+    <Panel title="How your storefront works" className="storefront-workflow-panel">
+      <div className="storefront-workflow-body">
+        <p className="storefront-workflow-intro">A clear path from product setup to customer checkout. Your current catalog and checkout continue working as they do today.</p>
+        <ol className="storefront-workflow-steps" aria-label="Company storefront workflow">
+          {workflowSteps.map(({ title, description, icon: Icon, planned }, index) => <li className={`storefront-workflow-step ${planned ? "planned" : ""}`} key={title}>
+            <div className="storefront-workflow-step-top"><span>{String(index + 1).padStart(2, "0")}</span><Icon size={17} />{planned && <small>Coming soon</small>}</div>
+            <h3>{title}</h3>
+            <p>{description}</p>
+          </li>)}
+        </ol>
+        <p className="storefront-workflow-note" role="note"><SlidersHorizontal size={15} /> Section-level dynamic forms are planned. Until they are available, products use the existing product and variant fields.</p>
+      </div>
+    </Panel>
     <div className="settings-grid storefront-management-grid">
       <Panel title="Catalog & storefront">
         <div className="setting-row"><Store /><div><b>Manage your public shop</b><p>Published products and active sections appear in your branded storefront. Organize product types, sections, and inventory from here.</p></div></div>
