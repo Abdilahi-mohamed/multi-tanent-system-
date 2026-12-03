@@ -391,3 +391,124 @@
 @media (max-width: 600px) {
   .vendora-shop .store-purchase-custom-fields { padding: 10px; }
 }
+
+.vendora-shop .store-purchase-overlay {
+  position: fixed;
+  z-index: 120;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  overflow: auto;
+  background: rgba(17, 24, 39, .62);
+}
+.vendora-shop .store-purchase-modal {
+  width: min(680px, 100%);
+  max-height: min(900px, calc(100dvh - 40px));
+  padding: 22px;
+  overflow: auto;
+  border: 1px solid var(--shop-line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--shop-copy);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .24);
+}
+.vendora-shop .store-purchase-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.vendora-shop .store-purchase-modal-header .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 7px;
+  color: #8a6408;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+.vendora-shop .store-purchase-modal-header h2 {
+  margin: 0;
+  color: var(--shop-ink);
+  font-size: 20px;
+}
+.vendora-shop .store-purchase-close {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--shop-line);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--shop-copy);
+  cursor: pointer;
+}
+.vendora-shop .store-purchase-close:disabled { opacity: .5; cursor: not-allowed; }
+.vendora-shop .store-purchase-modal .checkout-product {
+  margin-bottom: 17px;
+  border: 1px solid var(--shop-line);
+  border-radius: 8px;
+  background: var(--shop-soft);
+}
+.vendora-shop .store-purchase-modal .checkout-product-copy > b,
+.vendora-shop .store-purchase-modal .checkout-product > strong,
+.vendora-shop .store-purchase-modal h3 { color: var(--shop-ink); }
+.vendora-shop .store-purchase-modal form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.vendora-shop .store-purchase-modal form > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--shop-copy);
+  font-size: 11px;
+  font-weight: 600;
+}
+.vendora-shop .store-purchase-modal form > h3 {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+.vendora-shop .store-purchase-modal .customer-auth-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 15px;
+  border: 1px solid var(--shop-line);
+  border-radius: 8px;
+  background: var(--shop-soft);
+}
+.vendora-shop .store-purchase-modal .customer-auth-panel h3,
+.vendora-shop .store-purchase-modal .customer-auth-panel p { margin: 0; }
+.vendora-shop .store-product-image-button:disabled { cursor: not-allowed; }
+
+@media (max-width: 850px) {
+  .vendora-shop .store-filter-sidebar {
+    position: static;
+    top: auto;
+    width: auto;
+    overflow: visible;
+    border-radius: 9px;
+    box-shadow: none;
+    transform: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .vendora-shop .store-purchase-overlay { align-items: end; padding: 0; }
+  .vendora-shop .store-purchase-modal {
+    width: 100%;
+    max-height: 94dvh;
+    padding: 17px 15px max(17px, env(safe-area-inset-bottom));
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: 14px 14px 0 0;
+  }
+}
