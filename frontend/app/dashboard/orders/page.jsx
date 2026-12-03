@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import { api, money, shortDate } from "../../../lib/api";
 import { LoadingState, PageHeader, Panel, StatusPill } from "../../../components/AppShell";
@@ -94,6 +94,10 @@ export default function OrdersPage() {
           {selectedOrder.paymentDetails && <section className="payment-submission-details">
             <h3>Submitted payment details</h3>
             <dl><dt>Sender</dt><dd>{selectedOrder.paymentDetails.senderName}</dd><dt>Sender number</dt><dd>{selectedOrder.paymentDetails.senderPhone}</dd><dt>Transaction reference</dt><dd>{selectedOrder.paymentDetails.transactionReference}</dd><dt>Amount sent</dt><dd>{money(selectedOrder.paymentDetails.paidAmount)}</dd><dt>Date paid</dt><dd>{new Date(selectedOrder.paymentDetails.paidAt).toLocaleDateString()}</dd></dl>
+          </section>}
+          {selectedOrder.customFields?.length > 0 && <section className="payment-submission-details">
+            <h3>Purchase form responses</h3>
+            <dl>{selectedOrder.customFields.map((field) => <Fragment key={field.key}><dt>{field.label}</dt><dd>{field.value}</dd></Fragment>)}</dl>
           </section>}
           <form className="order-delivery-form" onSubmit={saveDelivery}>
             <h3>Customer and delivery details</h3>

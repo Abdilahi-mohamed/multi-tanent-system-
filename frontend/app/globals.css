@@ -3125,6 +3125,57 @@ td b { color: var(--text); }
 .catalog-image-preview { display: flex; align-items: center; gap: 10px; }
 .catalog-image-preview img { width: 76px; height: 76px; border: 1px solid var(--border); border-radius: 6px; object-fit: cover; }
 .catalog-image-upload-label { display: flex; align-items: center; gap: 5px; }
+.tenant-product-types-page .section-card-products > .type-nested-section { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tenant-product-types-page .type-nested-section > span { display: flex; min-width: 0; justify-content: space-between; gap: 8px; color: var(--text-secondary); font-size: 9px; }
+.tenant-product-types-page .type-nested-section > span small { color: var(--muted); font-size: 8px; }
+.tenant-product-types-page .type-nested-section > div { display: flex; flex: 0 0 auto; gap: 8px; }
+.catalog-preview-backdrop { position: fixed; z-index: 1200; inset: 0; display: grid; place-items: center; overflow-y: auto; padding: 18px; background: rgba(3, 7, 18, .78); }
+.catalog-preview-dialog { width: min(620px, 100%); max-height: min(90vh, 860px); overflow-y: auto; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); box-shadow: 0 24px 80px rgba(0,0,0,.55); }
+.catalog-preview-dialog > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.catalog-preview-dialog > header h2 { margin: 3px 0 0; color: var(--text); font: 700 18px Montserrat, sans-serif; }
+.catalog-type-preview, .catalog-section-preview { display: flex; align-items: center; gap: 13px; padding: 15px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-raised); }
+.catalog-type-preview > img, .catalog-section-preview > img { width: 54px; height: 54px; flex: 0 0 auto; border-radius: 10px; object-fit: cover; }
+.catalog-type-preview > div:first-of-type, .catalog-section-preview > div { min-width: 0; flex: 1; }
+.catalog-type-preview h3, .catalog-section-preview h3 { margin: 0; color: var(--text); font: 700 14px Montserrat, sans-serif; }
+.catalog-type-preview p, .catalog-section-preview p { margin: 5px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.catalog-section-preview small { color: var(--gold-hover); font-size: 9px; font-weight: 700; }
+.catalog-type-preview-sections { display: flex; flex-wrap: wrap; flex: 1 1 100%; gap: 6px; }
+.catalog-type-preview-sections span { padding: 6px 9px; border: 1px solid var(--border); border-radius: 20px; color: var(--text-secondary); font-size: 9px; }
+.catalog-type-preview-sections .catalog-preview-section { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 8px; }
+.catalog-type-preview-sections .catalog-preview-section img { width: 22px; height: 22px; border-radius: 5px; object-fit: cover; }
+.catalog-type-preview-sections .catalog-preview-section b { color: var(--text-secondary); font-size: 9px; }
+.catalog-type-preview-sections .catalog-preview-section small { color: var(--muted); font-size: 8px; }
+.catalog-type-preview-sections small { color: var(--muted); font-size: 9px; }
+.catalog-preview-dialog .footnote { margin: 13px 0; }
+.tenant-purchase-form-page .panel { overflow: hidden; }
+.purchase-form-intro { margin: 0; padding: 14px 18px; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.purchase-form-count { color: var(--muted); font-size: 10px; }
+.purchase-form-fields { display: grid; gap: 10px; padding: 12px 18px; }
+.purchase-field-card { padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-raised); }
+.purchase-field-card > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; color: var(--text); font-size: 11px; }
+.purchase-field-actions { display: flex; gap: 5px; }
+.purchase-field-card .form-grid { gap: 11px; }
+.purchase-field-card label { color: var(--text-secondary); font-size: 10px; }
+.purchase-field-card input, .purchase-field-card select, .purchase-field-card textarea { min-height: 38px; border-color: var(--border); background: var(--surface); color: var(--text); font-size: 11px; }
+.purchase-field-card textarea { min-height: 68px; }
+.purchase-form-add-row { padding: 0 18px 14px; }
+.purchase-form-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px; border-top: 1px solid var(--border); }
+.purchase-form-footer > div { display: flex; flex-wrap: wrap; gap: 7px; }
+.purchase-form-preview { max-width: 520px; }
+.purchase-form-preview-fields { display: grid; gap: 11px; }
+.purchase-form-preview-fields label { display: grid; gap: 5px; color: var(--text-secondary); font-size: 10px; }
+.purchase-form-preview-fields label > span { display: inline; color: var(--text-secondary); }
+.purchase-form-preview-fields label > span > span { color: var(--error); }
+.purchase-form-preview-fields input, .purchase-form-preview-fields select, .purchase-form-preview-fields textarea { min-height: 38px; padding: 9px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-raised); color: var(--text); font: inherit; }
+.purchase-form-preview-fields textarea { min-height: 70px; }
+.purchase-form-preview-fields input:disabled, .purchase-form-preview-fields select:disabled, .purchase-form-preview-fields textarea:disabled { opacity: .8; }
+@media (max-width: 760px) {
+  .catalog-preview-backdrop { align-items: start; padding: 10px; }
+  .catalog-preview-dialog { margin: auto 0; padding: 15px; }
+  .purchase-form-footer { align-items: stretch; }
+  .purchase-form-footer > div { width: 100%; }
+  .purchase-form-footer > div:last-child > .button { flex: 1; }
+}
 
 .gold-ledger-storefront .store-intro { max-width: 1180px; margin-top: 18px; margin-bottom: 22px; padding: clamp(22px, 3vw, 36px); border-radius: 18px; }
 .gold-ledger-storefront .storefront-grid { max-width: 1180px; grid-template-columns: minmax(0, 1fr) minmax(290px, .42fr); gap: 22px; }

@@ -104,7 +104,8 @@ const productTypeSchema = new Schema(
     description: { type: String, default: "", maxlength: 500 },
     imageUrl: { type: String, default: "" },
     displayOrder: { type: Number, default: 0, min: 0 },
-    active: { type: Boolean, default: true }
+    active: { type: Boolean, default: true },
+    isPublished: { type: Boolean, default: true, index: true }
   },
   { timestamps: true }
 );
@@ -119,7 +120,8 @@ const productSectionSchema = new Schema(
     description: { type: String, default: "", maxlength: 500 },
     imageUrl: { type: String, default: "" },
     displayOrder: { type: Number, default: 0, min: 0 },
-    active: { type: Boolean, default: true }
+    active: { type: Boolean, default: true },
+    isPublished: { type: Boolean, default: true, index: true }
   },
   { timestamps: true }
 );
@@ -165,6 +167,28 @@ const orderItemSchema = new Schema(
   { _id: false }
 );
 
+const orderPurchaseFieldSchema = new Schema({
+  key: { type: String, required: true, maxlength: 40 },
+  label: { type: String, required: true, maxlength: 80 },
+  value: { type: String, required: true, maxlength: 2000 }
+}, { _id: false });
+
+const purchaseFormFieldSchema = new Schema({
+  key: { type: String, required: true, maxlength: 40 },
+  label: { type: String, required: true, maxlength: 80 },
+  placeholder: { type: String, default: "", maxlength: 120 },
+  type: { type: String, enum: ["text", "phone", "email", "number", "select", "textarea", "date"], required: true },
+  required: { type: Boolean, default: false },
+  options: { type: [String], default: [] }
+}, { _id: false });
+
+const purchaseFormSchema = new Schema({
+  tenantId: { type: Schema.Types.ObjectId, ref: "Tenant", required: true, unique: true, index: true },
+  draftFields: { type: [purchaseFormFieldSchema], default: [] },
+  publishedFields: { type: [purchaseFormFieldSchema], default: [] },
+  isPublished: { type: Boolean, default: false }
+}, { timestamps: true });
+
 const orderSchema = new Schema(
   {
     tenantId: { type: Schema.Types.ObjectId, ref: "Tenant", required: true, index: true },
@@ -179,6 +203,7 @@ const orderSchema = new Schema(
       location: { type: String, default: "" },
       instructions: { type: String, default: "" }
     },
+    customFields: { type: [orderPurchaseFieldSchema], default: [] },
     item: {
       productId: { type: Schema.Types.ObjectId, ref: "Product", required: true },
       variantId: { type: Schema.Types.ObjectId, required: true },
@@ -410,6 +435,7 @@ export const CustomerAccount = model("CustomerAccount", customerAccountSchema);
 export const ProductType = model("ProductType", productTypeSchema);
 export const ProductSection = model("ProductSection", productSectionSchema);
 export const Product = model("Product", productSchema);
+export const PurchaseForm = model("PurchaseForm", purchaseFormSchema);
 export const Order = model("Order", orderSchema);
 export const Conversation = model("Conversation", conversationSchema);
 export const SupportConversation = model("SupportConversation", supportConversationSchema);
