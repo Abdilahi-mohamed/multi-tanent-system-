@@ -21,6 +21,8 @@ export default function ProductSectionsPage() {
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewConfirmed, setPreviewConfirmed] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -62,11 +64,21 @@ export default function ProductSectionsPage() {
       isPublished: section.isPublished !== false
     } : emptySection);
     setFormError("");
+    setPreviewConfirmed(false);
     setShowForm(true);
+  }
+
+  function updateForm(changes) {
+    setForm((current) => ({ ...current, ...changes }));
+    setPreviewConfirmed(false);
   }
 
   async function saveSection(event) {
     event.preventDefault();
+    if (!previewConfirmed) {
+      setFormError("Preview the storefront design and confirm it before saving.");
+      return;
+    }
     setSaving(true);
     setFormError("");
     try {
@@ -90,20 +102,11 @@ export default function ProductSectionsPage() {
     setFormError("");
     try {
       const imageUrl = await prepareImage(file, 1200);
-      setForm((current) => ({ ...current, imageUrl }));
+      updateForm({ imageUrl });
     } catch (reason) {
       setFormError(reason.message);
     } finally {
       event.target.value = "";
-    }
-  }
-
-  async function updateSection(section, changes) {
-    try {
-      await api(`/tenant/sections/${section._id}`, { method: "PATCH", body: JSON.stringify(changes) });
-      await load();
-    } catch (reason) {
-      setError(reason.message);
     }
   }
 
@@ -150,20 +153,31 @@ export default function ProductSectionsPage() {
     {showForm && <Panel title={editingId ? "Edit section" : "Create section"} className="form-panel">
       <form className="product-form" onSubmit={saveSection}>
         <div className="form-grid">
-          <label>Product type<select required value={form.typeId} onChange={(event) => setForm({ ...form, typeId: event.target.value })}><option value="">Select a product type</option>{types.map((productType) => <option value={productType._id} key={productType._id}>{productType.name}{productType.active ? "" : " (inactive)"}</option>)}</select></label>
-          <label>Section name<input required minLength="2" maxLength="80" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
-          <label>Display order<input type="number" min="0" max="10000" value={form.displayOrder} onChange={(event) => setForm({ ...form, displayOrder: event.target.value })} /></label>
-          <label className="wide-field">Description<textarea rows="2" maxLength="500" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
-          <label className="wide-field">Section image URL <span className="optional-text">Optional</span><input type="url" maxLength="1000" value={form.imageUrl.startsWith("data:") ? "" : form.imageUrl} onChange={(event) => setForm({ ...form, imageUrl: event.target.value })} /></label>
+          <label>Product type<select required value={form.typeId} onChange={(event) => updateForm({ typeId: event.target.value })}><option value="">Select a product type</option>{types.map((productType) => <option value={productType._id} key={productType._id}>{productType.name}{productType.active ? "" : " (inactive)"}</option>)}</select></label>
+          <label>Section name<input required minLength="2" maxLength="80" value={form.name} onChange={(event) => updateForm({ name: event.target.value })} /></label>
+          <label>Display order<input type="number" min="0" max="10000" value={form.displayOrder} onChange={(event) => updateForm({ displayOrder: event.target.value })} /></label>
+          <label className="wide-field">Description<textarea rows="2" maxLength="500" value={form.description} onChange={(event) => updateForm({ description: event.target.value })} /></label>
+          <label className="wide-field">Section image URL <span className="optional-text">Optional</span><input type="url" maxLength="1000" value={form.imageUrl.startsWith("data:") ? "" : form.imageUrl} onChange={(event) => updateForm({ imageUrl: event.target.value })} /></label>
           <label className="wide-field"><span className="catalog-image-upload-label"><ImagePlus size={14} /> Or upload an image</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadSectionImage} /></label>
-          {form.imageUrl && <div className="wide-field catalog-image-preview"><img src={form.imageUrl} alt="Product section preview" /><button type="button" className="text-link" onClick={() => setForm({ ...form, imageUrl: "" })}>Remove image</button></div>}
-          <label className="section-active-toggle"><input type="checkbox" checked={form.active} onChange={(event) => setForm({ ...form, active: event.target.checked })} /> Active on public storefront</label>
-          <label className="section-active-toggle"><input type="checkbox" checked={form.isPublished} onChange={(event) => setForm({ ...form, isPublished: event.target.checked })} /> Published in public storefront</label>
+          {form.imageUrl && <div className="wide-field catalog-image-preview"><img src={form.imageUrl} alt="Product section preview" /><button type="button" className="text-link" onClick={() => updateForm({ imageUrl: "" })}>Remove image</button></div>}
+          <label className="section-active-toggle"><input type="checkbox" checked={form.active} onChange={(event) => updateForm({ active: event.target.checked })} /> Active on public storefront</label>
+          <label className="section-active-toggle"><input type="checkbox" checked={form.isPublished} onChange={(event) => updateForm({ isPublished: event.target.checked })} /> Published in public storefront</label>
         </div>
         {formError && <p className="inline-error" role="alert">{formError}</p>}
-        <div className="form-actions"><button type="button" className="button subtle" onClick={() => setShowForm(false)}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : editingId ? "Save changes" : "Create section"}</button></div>
+        <div className="form-actions"><button type="button" className="button subtle" onClick={() => { setFormError(""); setPreviewOpen(true); }}>Preview storefront</button><button type="button" className="button subtle" onClick={() => setShowForm(false)}>Cancel</button><button type="submit" className="button primary" disabled={saving || !previewConfirmed}>{saving ? "Saving…" : editingId ? "Save changes" : "Create section"}</button></div>
       </form>
     </Panel>}
+    {previewOpen && <div className="catalog-preview-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreviewOpen(false); }}>
+      <section className="catalog-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="section-preview-title">
+        <header><div><p className="eyebrow">STOREFRONT PREVIEW</p><h2 id="section-preview-title">Product section</h2></div><button className="icon-button" aria-label="Close preview" onClick={() => setPreviewOpen(false)}><X size={17} /></button></header>
+        <article className="catalog-section-preview">
+          {form.imageUrl && <img src={form.imageUrl} alt="" />}
+          <div><small>{types.find((productType) => productType._id === form.typeId)?.name || "Product type"}</small><h3>{form.name || "Section name"}</h3><p>{form.description || "Section description"}</p></div>
+        </article>
+        <p className="footnote">Review how this will appear in the public storefront. Confirm the preview before saving.</p>
+        <div className="form-actions"><button type="button" className="button subtle" onClick={() => setPreviewOpen(false)}>Back to edit</button><button type="button" className="button primary" onClick={() => { setPreviewConfirmed(true); setFormError(""); setPreviewOpen(false); }}>Confirm preview</button></div>
+      </section>
+    </div>}
     <Panel title={`Your sections · ${sections.length}`} action={<div className="filter-actions"><select aria-label="Filter by product type" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}><option value="">All product types</option>{types.map((productType) => <option value={productType._id} key={productType._id}>{productType.name}</option>)}</select><label className="table-search"><Search size={15} /><input placeholder="Search sections" value={search} onChange={(event) => setSearch(event.target.value)} /></label></div>}>
       {loading ? <LoadingState /> : visibleSections.length ? <div className="section-grid">
         {visibleSections.map((section) => {
@@ -188,8 +202,8 @@ export default function ProductSectionsPage() {
               <button className="button subtle compact" onClick={() => openForm(section)}>Edit section</button>
               <button className="icon-button danger-action" title="Move section up" aria-label="Move section up" disabled={typeIndex === 0} onClick={() => reorderSection(section, -1)}><ArrowUp size={14} /></button>
               <button className="icon-button danger-action" title="Move section down" aria-label="Move section down" disabled={typeIndex === typeSections.length - 1} onClick={() => reorderSection(section, 1)}><ArrowDown size={14} /></button>
-              <button className="button subtle compact" onClick={() => updateSection(section, { active: !section.active })}>{section.active ? "Deactivate" : "Activate"}</button>
-              <button className="button subtle compact" onClick={() => updateSection(section, { isPublished: section.isPublished === false })}>{section.isPublished === false ? "Publish" : "Unpublish"}</button>
+              <button className="button subtle compact" onClick={() => openForm({ ...section, active: !section.active })}>{section.active ? "Deactivate" : "Activate"}</button>
+              <button className="button subtle compact" onClick={() => openForm({ ...section, isPublished: section.isPublished === false })}>{section.isPublished === false ? "Publish" : "Unpublish"}</button>
               <button className="icon-button danger-action" title="Delete section" aria-label="Delete section" onClick={() => removeSection(section)}><X size={14} /></button>
             </footer>
           </article>;

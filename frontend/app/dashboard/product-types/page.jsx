@@ -19,6 +19,12 @@ export default function ProductTypesPage() {
   const [editingId, setEditingId] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [typeReviewed, setTypeReviewed] = useState(false);
+  const [sectionForm, setSectionForm] = useState(null);
+  const [sectionEditingId, setSectionEditingId] = useState("");
+  const [sectionError, setSectionError] = useState("");
+  const [sectionReviewed, setSectionReviewed] = useState(false);
+  const [preview, setPreview] = useState("");
   const [search, setSearch] = useState("");
 
   const load = useCallback(async () => {
@@ -50,11 +56,21 @@ export default function ProductTypesPage() {
       isPublished: productType.isPublished !== false
     } : emptyType);
     setFormError("");
+    setTypeReviewed(false);
     setShowForm(true);
+  }
+
+  function updateTypeForm(changes) {
+    setForm((current) => ({ ...current, ...changes }));
+    setTypeReviewed(false);
   }
 
   async function saveType(event) {
     event.preventDefault();
+    if (!typeReviewed) {
+      setFormError("Preview the storefront design and confirm it before saving.");
+      return;
+    }
     setSaving(true);
     setFormError("");
     try {
@@ -78,7 +94,7 @@ export default function ProductTypesPage() {
     setFormError("");
     try {
       const imageUrl = await prepareImage(file, 1200);
-      setForm((current) => ({ ...current, imageUrl }));
+      updateTypeForm({ imageUrl });
     } catch (reason) {
       setFormError(reason.message);
     } finally {
@@ -86,9 +102,84 @@ export default function ProductTypesPage() {
     }
   }
 
-  async function updateType(productType, changes) {
+  function openSectionForm(productType, section = null) {
+    setSectionEditingId(section?._id || "");
+    setSectionForm(section ? {
+      typeId: productType._id,
+      typeName: productType.name,
+      name: section.name,
+      description: section.description || "",
+      imageUrl: section.imageUrl || "",
+      displayOrder: String(section.displayOrder || 0),
+      active: section.active,
+      isPublished: section.isPublished !== false
+    } : {
+      typeId: productType._id,
+      typeName: productType.name,
+      name: "",
+      description: "",
+      imageUrl: "",
+      displayOrder: "0",
+      active: true,
+      isPublished: true
+    });
+    setSectionError("");
+    setSectionReviewed(false);
+  }
+
+  function updateSectionForm(changes) {
+    setSectionForm((current) => ({ ...current, ...changes }));
+    setSectionReviewed(false);
+  }
+
+  async function saveSection(event) {
+    event.preventDefault();
+    if (!sectionReviewed) {
+      setSectionError("Preview the storefront design and confirm it before saving.");
+      return;
+    }
+    setSaving(true);
+    setSectionError("");
     try {
-      await api(`/tenant/product-types/${productType._id}`, { method: "PATCH", body: JSON.stringify(changes) });
+      const url = sectionEditingId ? `/tenant/sections/${sectionEditingId}` : "/tenant/sections";
+      await api(url, {
+        method: sectionEditingId ? "PATCH" : "POST",
+        body: JSON.stringify({
+          typeId: sectionForm.typeId,
+          name: sectionForm.name,
+          description: sectionForm.description,
+          imageUrl: sectionForm.imageUrl,
+          displayOrder: Number(sectionForm.displayOrder),
+          active: sectionForm.active,
+          isPublished: sectionForm.isPublished
+        })
+      });
+      setSectionForm(null);
+      await load();
+    } catch (reason) {
+      setSectionError(reason.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function uploadSectionImage(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setSectionError("");
+    try {
+      updateSectionForm({ imageUrl: await prepareImage(file, 1200) });
+    } catch (reason) {
+      setSectionError(reason.message);
+    } finally {
+      event.target.value = "";
+    }
+  }
+
+  async function removeSection(section) {
+    if (!window.confirm(`Delete "${section.name}"? Move its products to another section before deleting it.`)) return;
+    try {
+      await api(`/tenant/sections/${section._id}`, { method: "DELETE" });
       await load();
     } catch (reason) {
       setError(reason.message);
@@ -134,19 +225,51 @@ export default function ProductTypesPage() {
     {showForm && <Panel title={editingId ? "Edit product type" : "Create product type"} className="form-panel">
       <form className="product-form" onSubmit={saveType}>
         <div className="form-grid">
-          <label>Type name<input required minLength="2" maxLength="80" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
-          <label>Display order<input type="number" min="0" max="10000" value={form.displayOrder} onChange={(event) => setForm({ ...form, displayOrder: event.target.value })} /></label>
-          <label className="wide-field">Description <span className="optional-text">Optional</span><textarea rows="2" maxLength="500" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
-          <label className="wide-field">Type image URL <span className="optional-text">Optional</span><input type="url" maxLength="1000" value={form.imageUrl.startsWith("data:") ? "" : form.imageUrl} onChange={(event) => setForm({ ...form, imageUrl: event.target.value })} /></label>
+          <label>Type name<input required minLength="2" maxLength="80" value={form.name} onChange={(event) => updateTypeForm({ name: event.target.value })} /></label>
+          <label>Display order<input type="number" min="0" max="10000" value={form.displayOrder} onChange={(event) => updateTypeForm({ displayOrder: event.target.value })} /></label>
+          <label className="wide-field">Description <span className="optional-text">Optional</span><textarea rows="2" maxLength="500" value={form.description} onChange={(event) => updateTypeForm({ description: event.target.value })} /></label>
+          <label className="wide-field">Type image URL <span className="optional-text">Optional</span><input type="url" maxLength="1000" value={form.imageUrl.startsWith("data:") ? "" : form.imageUrl} onChange={(event) => updateTypeForm({ imageUrl: event.target.value })} /></label>
           <label className="wide-field"><span className="catalog-image-upload-label"><ImagePlus size={14} /> Or upload an image</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadTypeImage} /></label>
-          {form.imageUrl && <div className="wide-field catalog-image-preview"><img src={form.imageUrl} alt="Product type preview" /><button type="button" className="text-link" onClick={() => setForm({ ...form, imageUrl: "" })}>Remove image</button></div>}
-          <label className="section-active-toggle"><input type="checkbox" checked={form.active} onChange={(event) => setForm({ ...form, active: event.target.checked })} /> Active on public storefront</label>
-          <label className="section-active-toggle"><input type="checkbox" checked={form.isPublished} onChange={(event) => setForm({ ...form, isPublished: event.target.checked })} /> Published in public storefront</label>
+          {form.imageUrl && <div className="wide-field catalog-image-preview"><img src={form.imageUrl} alt="Product type preview" /><button type="button" className="text-link" onClick={() => updateTypeForm({ imageUrl: "" })}>Remove image</button></div>}
+          <label className="section-active-toggle"><input type="checkbox" checked={form.active} onChange={(event) => updateTypeForm({ active: event.target.checked })} /> Active on public storefront</label>
+          <label className="section-active-toggle"><input type="checkbox" checked={form.isPublished} onChange={(event) => updateTypeForm({ isPublished: event.target.checked })} /> Published in public storefront</label>
         </div>
         {formError && <p className="inline-error" role="alert">{formError}</p>}
-        <div className="form-actions"><button type="button" className="button subtle" onClick={() => setShowForm(false)}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : editingId ? "Save changes" : "Create product type"}</button></div>
+        <div className="form-actions"><button type="button" className="button subtle" onClick={() => { setFormError(""); setPreview("type"); }}>Preview storefront</button><button type="button" className="button subtle" onClick={() => setShowForm(false)}>Cancel</button><button type="submit" className="button primary" disabled={saving || !typeReviewed}>{saving ? "Saving…" : editingId ? "Save changes" : "Create product type"}</button></div>
       </form>
     </Panel>}
+    {sectionForm && <Panel title={`${sectionEditingId ? "Edit" : "Add"} section · ${sectionForm.typeName}`} className="form-panel">
+      <form className="product-form" onSubmit={saveSection}>
+        <div className="form-grid">
+          <label>Product type<input value={sectionForm.typeName} readOnly /></label>
+          <label>Section name<input required minLength="2" maxLength="80" value={sectionForm.name} onChange={(event) => updateSectionForm({ name: event.target.value })} /></label>
+          <label>Display order<input type="number" min="0" max="10000" value={sectionForm.displayOrder} onChange={(event) => updateSectionForm({ displayOrder: event.target.value })} /></label>
+          <label className="wide-field">Description <span className="optional-text">Optional</span><textarea rows="2" maxLength="500" value={sectionForm.description} onChange={(event) => updateSectionForm({ description: event.target.value })} /></label>
+          <label className="wide-field">Section image URL <span className="optional-text">Optional</span><input type="url" maxLength="1000" value={sectionForm.imageUrl.startsWith("data:") ? "" : sectionForm.imageUrl} onChange={(event) => updateSectionForm({ imageUrl: event.target.value })} /></label>
+          <label className="wide-field"><span className="catalog-image-upload-label"><ImagePlus size={14} /> Or upload an image</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadSectionImage} /></label>
+          {sectionForm.imageUrl && <div className="wide-field catalog-image-preview"><img src={sectionForm.imageUrl} alt="Section preview" /><button type="button" className="text-link" onClick={() => updateSectionForm({ imageUrl: "" })}>Remove image</button></div>}
+          <label className="section-active-toggle"><input type="checkbox" checked={sectionForm.active} onChange={(event) => updateSectionForm({ active: event.target.checked })} /> Active on public storefront</label>
+          <label className="section-active-toggle"><input type="checkbox" checked={sectionForm.isPublished} onChange={(event) => updateSectionForm({ isPublished: event.target.checked })} /> Published in public storefront</label>
+        </div>
+        {sectionError && <p className="inline-error" role="alert">{sectionError}</p>}
+        <div className="form-actions"><button type="button" className="button subtle" onClick={() => { setSectionError(""); setPreview("section"); }}>Preview storefront</button><button type="button" className="button subtle" onClick={() => setSectionForm(null)}>Cancel</button><button type="submit" className="button primary" disabled={saving || !sectionReviewed}>{saving ? "Saving…" : sectionEditingId ? "Save section" : "Add section"}</button></div>
+      </form>
+    </Panel>}
+    {preview && <div className="catalog-preview-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreview(""); }}>
+      <section className="catalog-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="catalog-preview-title">
+        <header><div><p className="eyebrow">STOREFRONT PREVIEW</p><h2 id="catalog-preview-title">{preview === "type" ? "Product type" : "Product section"}</h2></div><button className="icon-button" aria-label="Close preview" onClick={() => setPreview("")}><X size={17} /></button></header>
+        {preview === "type" ? <article className="catalog-type-preview">
+          {form.imageUrl && <img src={form.imageUrl} alt="" />}
+          <div><h3>{form.name || "Type name"}</h3><p>{form.description || "Type description"}</p></div>
+          <div className="catalog-type-preview-sections">{sections.filter((section) => String(section.typeId?._id || section.typeId || "") === editingId).map((section) => <span className="catalog-preview-section" key={section._id}>{section.imageUrl && <img src={section.imageUrl} alt="" />}<b>{section.name}</b>{section.description && <small>{section.description}</small>}</span>)}{!sections.some((section) => String(section.typeId?._id || section.typeId || "") === editingId) && <small>Sections can be added directly inside this type after saving.</small>}</div>
+        </article> : <article className="catalog-section-preview">
+          {sectionForm.imageUrl && <img src={sectionForm.imageUrl} alt="" />}
+          <div><small>{sectionForm.typeName || "Product type"}</small><h3>{sectionForm.name || "Section name"}</h3><p>{sectionForm.description || "Section description"}</p></div>
+        </article>}
+        <p className="footnote">Review how this will appear in the public storefront. Confirm the preview before saving.</p>
+        <div className="form-actions"><button type="button" className="button subtle" onClick={() => setPreview("")}>Back to edit</button><button type="button" className="button primary" onClick={() => { preview === "type" ? setTypeReviewed(true) : setSectionReviewed(true); setFormError(""); setSectionError(""); setPreview(""); }}>Confirm preview</button></div>
+      </section>
+    </div>}
     <Panel title={`Your product types · ${types.length}`} action={<label className="table-search"><Search size={15} /><input placeholder="Search product types" value={search} onChange={(event) => setSearch(event.target.value)} /></label>}>
       {loading ? <LoadingState /> : visibleTypes.length ? <div className="section-grid">
         {visibleTypes.map((productType, index) => {
@@ -159,16 +282,16 @@ export default function ProductTypesPage() {
             </header>
             <div className="section-card-products">
               <b>{typeSections.length} sections</b>
-              {typeSections.length ? typeSections.map((section) => <span key={section._id}>{section.name}<small>{section.active ? "Active" : "Inactive"}</small></span>) : <p>No sections in this type yet.</p>}
+              {typeSections.length ? typeSections.map((section) => <div className="type-nested-section" key={section._id}><span>{section.name}<small>{section.active && section.isPublished !== false ? "Visible" : "Hidden"}</small></span><div><button type="button" className="text-link" onClick={() => openSectionForm(productType, section)}>Edit</button><button type="button" className="text-link danger-action" onClick={() => removeSection(section)}>Delete</button></div></div>) : <p>No sections in this type yet.</p>}
               <small>Created {formatDate(productType.createdAt)}</small>
             </div>
             <footer className="section-card-actions">
-              <a className="button primary compact" href={`/dashboard/sections?typeId=${productType._id}`}><Plus size={13} /> Add section</a>
+              <button type="button" className="button primary compact" onClick={() => openSectionForm(productType)}><Plus size={13} /> Add section</button>
               <button className="button subtle compact" onClick={() => openForm(productType)}>Edit type</button>
               <button className="icon-button danger-action" title="Move type up" aria-label="Move type up" disabled={index === 0} onClick={() => reorderType(productType, -1)}><ArrowUp size={14} /></button>
               <button className="icon-button danger-action" title="Move type down" aria-label="Move type down" disabled={index === visibleTypes.length - 1} onClick={() => reorderType(productType, 1)}><ArrowDown size={14} /></button>
-              <button className="button subtle compact" onClick={() => updateType(productType, { active: !productType.active })}>{productType.active ? "Deactivate" : "Activate"}</button>
-              <button className="button subtle compact" onClick={() => updateType(productType, { isPublished: productType.isPublished === false })}>{productType.isPublished === false ? "Publish" : "Unpublish"}</button>
+              <button className="button subtle compact" onClick={() => openForm({ ...productType, active: !productType.active })}>{productType.active ? "Deactivate" : "Activate"}</button>
+              <button className="button subtle compact" onClick={() => openForm({ ...productType, isPublished: productType.isPublished === false })}>{productType.isPublished === false ? "Publish" : "Unpublish"}</button>
               <button className="icon-button danger-action" title="Delete product type" aria-label="Delete product type" onClick={() => removeType(productType)}><X size={14} /></button>
             </footer>
           </article>;

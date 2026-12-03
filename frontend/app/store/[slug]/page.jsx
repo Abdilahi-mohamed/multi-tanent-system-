@@ -70,6 +70,8 @@ export default function StorefrontPage({ params }) {
   const [cartProducts, setCartProducts] = useState([]);
   const [cartReady, setCartReady] = useState(false);
   const [customer, setCustomer] = useState({ name: "", phone: "", email: "", address: "", location: "", instructions: "" });
+  const [purchaseFormFields, setPurchaseFormFields] = useState([]);
+  const [purchaseAnswers, setPurchaseAnswers] = useState({});
   const [customerAccount, setCustomerAccount] = useState(null);
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
@@ -113,9 +115,10 @@ export default function StorefrontPage({ params }) {
   }, []);
 
   const refreshStorefront = useCallback(async (isCurrent) => {
-    const [result, catalog] = await Promise.all([
+    const [result, catalog, purchaseForm] = await Promise.all([
       api(`/store/${encodeURIComponent(slug)}?catalog=metadata`),
-      api(`/store/${encodeURIComponent(slug)}/product-types`)
+      api(`/store/${encodeURIComponent(slug)}/product-types`),
+      api(`/store/${encodeURIComponent(slug)}/purchase-form`)
     ]);
     if (!isCurrent()) return;
     if (result.canonicalSlug && result.canonicalSlug !== slug) {
@@ -127,6 +130,12 @@ export default function StorefrontPage({ params }) {
       return;
     }
     storeLoaded.current = true;
+    const fields = purchaseForm.fields || [];
+    setPurchaseFormFields(fields);
+    setPurchaseAnswers((current) => Object.fromEntries(
+      fields.filter((field) => Object.prototype.hasOwnProperty.call(current, field.key))
+        .map((field) => [field.key, current[field.key]])
+    ));
     setStore((current) => ({
       ...result,
       productTypes: catalog.items,
@@ -182,6 +191,8 @@ export default function StorefrontPage({ params }) {
     setChatError("");
     setCustomerAccount(null);
     setCustomer({ name: "", phone: "", email: "", address: "", location: "", instructions: "" });
+    setPurchaseFormFields([]);
+    setPurchaseAnswers({});
     const initializeStorefront = async () => {
       let account = null;
       try {
@@ -569,6 +580,7 @@ export default function StorefrontPage({ params }) {
       ? current.map((line) => line === existing ? { ...line, quantity: line.quantity + 1 } : line)
       : [...current, { productId: item._id, variantId: availableVariant._id, quantity: 1 }]);
     setOrderError("");
+    document.getElementById("order-configurator")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function chooseType(id) {
@@ -662,7 +674,7 @@ export default function StorefrontPage({ params }) {
           {colorValues.length > 0 && <div className="store-product-swatches" aria-label={`Available colors: ${colorValues.join(", ")}`}>{colorValues.map((value) => <i className={`color-dot color-${value.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`} title={value} key={value} />)}</div>}
           {sizeValues.length > 0 && <div className="store-product-sizes" aria-label={`Available sizes: ${sizeValues.join(", ")}`}>{sizeValues.map((value) => <small key={value}>{value}</small>)}</div>}
           <button type="button" className="store-product-details" onClick={() => { chooseProduct(item._id); document.getElementById("order-configurator")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>Product details <ArrowRight size={13} /></button>
-          <button type="button" className="store-quick-add" onClick={() => quickAddToCart(item)} disabled={itemStock === 0}><ShoppingBag size={14} /> {itemStock === 0 ? "Sold out" : "Quick add"}</button>
+          <button type="button" className="store-quick-add" onClick={() => quickAddToCart(item)} disabled={itemStock === 0}><ShoppingBag size={14} /> {itemStock === 0 ? "Sold out" : "Buy now"}</button>
         </div>
       </article>;
     });
@@ -750,6 +762,7 @@ export default function StorefrontPage({ params }) {
         body: JSON.stringify({
           items: cart.map(({ productId: itemProductId, variantId: itemVariantId, quantity: itemQuantity }) => ({ productId: itemProductId, variantId: itemVariantId, quantity: itemQuantity })),
           customer,
+          purchaseFields: purchaseAnswers,
           paymentMethod,
           ...(paymentMethod === "pay_on_delivery" ? {} : {
             paymentDetails: { ...paymentDetails, paidAmount: Number(paymentDetails.paidAmount) }
@@ -758,6 +771,7 @@ export default function StorefrontPage({ params }) {
       });
       setOrder(response.order);
       setCart([]);
+      setPurchaseAnswers({});
       idempotencyKey.current = "";
       setAccessForm({ orderNumber: response.order.orderNumber, name: customer.name, phone: customer.phone });
       if (response.accessToken) {
@@ -989,6 +1003,17 @@ export default function StorefrontPage({ params }) {
             <label>Delivery location <span className="optional-text">Optional</span><input value={customer.location} onChange={(event) => setCustomer({ ...customer, location: event.target.value })} /></label>
             <label>Delivery address<input required minLength="5" value={customer.address} onChange={(event) => setCustomer({ ...customer, address: event.target.value })} /></label>
             <label>Delivery instructions <span className="optional-text">Optional</span><textarea rows="2" value={customer.instructions} onChange={(event) => setCustomer({ ...customer, instructions: event.target.value })} /></label>
+            {purchaseFormFields.length > 0 && <fieldset className="store-purchase-custom-fields">
+              <legend>Additional purchase details</legend>
+              {purchaseFormFields.map((field) => <label key={field.key}>
+                <span>{field.label}{field.required && <span className="purchase-required-mark"> *</span>}</span>
+                {field.type === "select"
+                  ? <select required={field.required} value={purchaseAnswers[field.key] || ""} onChange={(event) => setPurchaseAnswers((current) => ({ ...current, [field.key]: event.target.value }))}><option value="">{field.placeholder || "Choose an option"}</option>{field.options.map((option) => <option value={option} key={option}>{option}</option>)}</select>
+                  : field.type === "textarea"
+                    ? <textarea required={field.required} rows="3" maxLength="2000" placeholder={field.placeholder} value={purchaseAnswers[field.key] || ""} onChange={(event) => setPurchaseAnswers((current) => ({ ...current, [field.key]: event.target.value }))} />
+                    : <input required={field.required} type={field.type === "phone" ? "tel" : field.type} maxLength={field.type === "number" ? undefined : 2000} placeholder={field.placeholder} value={purchaseAnswers[field.key] || ""} onChange={(event) => setPurchaseAnswers((current) => ({ ...current, [field.key]: event.target.value }))} />}
+              </label>)}
+            </fieldset>}
           </> : cart.length > 0 ? <section className={`customer-auth-panel ${store.tenant.loginPage?.formStyle === "minimal" ? "custom-login-minimal" : ""}`} style={{ "--login-primary": store.tenant.loginPage?.primaryColor || "#2563EB", "--login-secondary": store.tenant.loginPage?.secondaryColor || "#1F2937" }}>
             {store.tenant.loginPage?.logo && <img className="store-login-logo" src={store.tenant.loginPage.logo} alt={`${store.tenant.loginPage.companyName || store.tenant.name} logo`} />}
             <h3>{store.tenant.loginPage?.heading || `Sign in to ${store.tenant.name}`}</h3>

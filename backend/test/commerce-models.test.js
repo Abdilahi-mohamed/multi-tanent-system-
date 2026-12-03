@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
-import { Conversation, CustomerAccount, Order, Product, ProductSection, ProductType, Tenant } from "../src/models.js";
+import { Conversation, CustomerAccount, Order, Product, ProductSection, ProductType, PurchaseForm, Tenant } from "../src/models.js";
 
 test("customer accounts are unique by email and keep password hashes out of normal queries", () => {
   const customer = new CustomerAccount({
@@ -62,6 +62,41 @@ test("product types, sections, and variants validate with tenant associations", 
   assert.ok(ProductSection.schema.indexes().some(([fields, options]) =>
     fields.tenantId === 1 && fields.typeId === 1 && fields.name === 1 && options.unique
   ));
+});
+
+test("purchase forms are tenant-owned and orders retain a snapshot of custom answers", () => {
+  const tenantId = new mongoose.Types.ObjectId();
+  const form = new PurchaseForm({
+    tenantId,
+    draftFields: [{ key: "gift_note", label: "Gift note", type: "textarea" }],
+    publishedFields: [{ key: "gift_note", label: "Gift note", type: "textarea" }],
+    isPublished: true
+  });
+  const order = new Order({
+    tenantId,
+    orderNumber: "ORD-FORM-TEST",
+    idempotencyKey: "test-custom-fields-key",
+    customer: { name: "Store Customer", phone: "+123456789", address: "12 Main Street" },
+    customFields: [{ key: "gift_note", label: "Gift note", value: "Please wrap it." }],
+    item: {
+      productId: new mongoose.Types.ObjectId(),
+      variantId: new mongoose.Types.ObjectId(),
+      name: "Gift item",
+      quantity: 1,
+      unitPrice: 10
+    },
+    subtotal: 10,
+    total: 10
+  });
+
+  assert.equal(form.validateSync(), undefined);
+  assert.equal(form.isPublished, true);
+  assert.ok(PurchaseForm.schema.indexes().some(([fields, options]) =>
+    fields.tenantId === 1 && options.unique
+  ));
+  assert.equal(order.validateSync(), undefined);
+  assert.equal(order.customFields[0].label, "Gift note");
+  assert.equal(order.customFields[0].value, "Please wrap it.");
 });
 
 test("storefront login branding is stored independently for each tenant", () => {

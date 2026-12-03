@@ -11,10 +11,15 @@ import { z } from "zod";
 import mongoose from "mongoose";
 import { authenticate, createToken, requireRole } from "./auth.js";
 import {
-  AuditLog, Conversation, CustomerAccount, Order, Product, ProductSection, ProductType, SupportConversation,
+  AuditLog, Conversation, CustomerAccount, Order, Product, ProductSection, ProductType, PurchaseForm, SupportConversation,
   SupportMessage, Tenant, TenantPaymentProvider, User, CompanyRegistration
 } from "./models.js";
 import { calculateSubtotal } from "./commerce.js";
+import {
+  purchaseFormAnswersSchema,
+  purchaseFormFieldsSchema,
+  validatePurchaseFormAnswers
+} from "./purchase-form.js";
 import { tenantIdFromSession, withSupportConversationScope, withTenantScope } from "./tenant-scope.js";
 import {
   encryptPaymentCredential,
@@ -356,7 +361,8 @@ const orderSchema = z.object({
     address: z.string().trim().min(5).max(500),
     location: z.string().trim().max(250).optional().default(""),
     instructions: z.string().trim().max(500).optional().default("")
-  })
+  }),
+  purchaseFields: purchaseFormAnswersSchema
 }).refine((input) => input.items?.length || (input.productId && input.variantId && input.quantity), {
   message: "Add at least one valid product option to your order."
 }).refine((input) => {
@@ -2514,6 +2520,67 @@ api.delete("/tenant/sections/:id", authenticate, requireRole("business_owner"), 
   }
 });
 
+api.get("/tenant/purchase-form", authenticate, requireRole("business_owner"), async (req, res, next) => {
+  try {
+    const form = await PurchaseForm.findOne({ tenantId: tenantIdFromSession(req.user) }).lean();
+    res.json({
+      draftFields: form?.draftFields || [],
+      publishedFields: form?.publishedFields || [],
+      isPublished: Boolean(form?.isPublished)
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+api.put("/tenant/purchase-form", authenticate, requireRole("business_owner"), async (req, res, next) => {
+  try {
+    const input = parseOrRespond(z.object({ fields: purchaseFormFieldsSchema }), req.body, res);
+    if (!input) return;
+    const tenantId = tenantIdFromSession(req.user);
+    const form = await PurchaseForm.findOneAndUpdate(
+      { tenantId },
+      { $set: { draftFields: input.fields }, $setOnInsert: { tenantId } },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    );
+    await writeAudit({ actor: req.user, action: "purchase_form.draft_saved", targetType: "purchase_form", targetId: form._id, tenantId });
+    res.json({ draftFields: form.draftFields, isPublished: form.isPublished });
+  } catch (error) {
+    next(error);
+  }
+});
+
+api.post("/tenant/purchase-form/publish", authenticate, requireRole("business_owner"), async (req, res, next) => {
+  try {
+    const tenantId = tenantIdFromSession(req.user);
+    let form = await PurchaseForm.findOne({ tenantId });
+    if (!form) form = new PurchaseForm({ tenantId });
+    form.publishedFields = form.draftFields.map((field) => field.toObject ? field.toObject() : field);
+    form.isPublished = true;
+    await form.save();
+    await writeAudit({ actor: req.user, action: "purchase_form.published", targetType: "purchase_form", targetId: form._id, tenantId });
+    res.json({ message: "Your purchase form is published.", publishedFields: form.publishedFields, isPublished: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+api.post("/tenant/purchase-form/unpublish", authenticate, requireRole("business_owner"), async (req, res, next) => {
+  try {
+    const tenantId = tenantIdFromSession(req.user);
+    const form = await PurchaseForm.findOneAndUpdate(
+      { tenantId },
+      { $set: { isPublished: false } },
+      { new: true }
+    );
+    if (!form) return res.status(404).json({ error: "Purchase form not found." });
+    await writeAudit({ actor: req.user, action: "purchase_form.unpublished", targetType: "purchase_form", targetId: form._id, tenantId });
+    res.json({ message: "Your purchase form is unpublished.", isPublished: false });
+  } catch (error) {
+    next(error);
+  }
+});
+
 api.post("/tenant/products", authenticate, requireRole("business_owner"), async (req, res, next) => {
   try {
     const input = parseOrRespond(productSchema, req.body, res);
@@ -3429,6 +3496,19 @@ api.get("/store/:slug/product-types", async (req, res, next) => {
   }
 });
 
+api.get("/store/:slug/purchase-form", async (req, res, next) => {
+  try {
+    const tenant = await findActiveTenantBySlug(req.params.slug);
+    if (!tenant) return res.status(404).json({ error: "Store not found." });
+    const form = await PurchaseForm.findOne({ tenantId: tenant._id, isPublished: true })
+      .select("publishedFields")
+      .lean();
+    res.json({ fields: form?.publishedFields || [] });
+  } catch (error) {
+    next(error);
+  }
+});
+
 api.get("/store/:slug/product-types/:typeId/sections", async (req, res, next) => {
   try {
     const tenant = await findActiveTenantBySlug(req.params.slug);
@@ -3816,6 +3896,12 @@ api.post("/store/:slug/orders", authLimiter, authenticateCustomer, async (req, r
       });
     }
 
+    const purchaseForm = await PurchaseForm.findOne({ tenantId: tenant._id, isPublished: true })
+      .select("publishedFields")
+      .lean();
+    const purchaseFields = validatePurchaseFormAnswers(purchaseForm?.publishedFields || [], input.purchaseFields);
+    if (purchaseFields.error) return res.status(400).json({ error: purchaseFields.error });
+
     const productIds = [...new Set(orderLines.map((line) => line.productId))];
     const selectedProducts = await Product.find({
       _id: { $in: productIds },
@@ -3918,6 +4004,7 @@ api.post("/store/:slug/orders", authLimiter, authenticateCustomer, async (req, r
       orderNumber,
       idempotencyKey: key,
       customer: { ...input.customer, email: req.customer.email },
+      customFields: purchaseFields.values,
       item: snapshots[0],
       items: snapshots,
       subtotal,

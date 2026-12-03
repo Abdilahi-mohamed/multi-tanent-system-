@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
 import app from "../src/app.js";
-import { Product, ProductSection, ProductType, Tenant } from "../src/models.js";
+import { Product, ProductSection, ProductType, PurchaseForm, Tenant } from "../src/models.js";
 
 function queryResult(value) {
   const result = {
@@ -69,6 +69,21 @@ test("public product types are tenant-scoped, published, and include section pro
       productCount: 4
     }]
   });
+});
+
+test("public purchase form returns only the published fields for the resolved tenant", async (t) => {
+  const tenantId = new mongoose.Types.ObjectId();
+  const fields = [{ key: "gift_note", label: "Gift note", type: "textarea", required: false, options: [] }];
+  mockTenant(t, { _id: tenantId });
+  t.mock.method(PurchaseForm, "findOne", (filter) => {
+    assert.equal(String(filter.tenantId), String(tenantId));
+    assert.equal(filter.isPublished, true);
+    return queryResult({ publishedFields: fields });
+  });
+
+  const response = await request(t, "/store/acme/purchase-form");
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { fields });
 });
 
 test("section products validate tenant and parent type, then return a paginated section result", async (t) => {

@@ -31,7 +31,7 @@ export default function StoreSettingsPage() {
     { title: "Product management", description: "Create and maintain the products in your catalog.", icon: ShoppingBag },
     { title: "Product types", description: "Group products into types such as Clothing or Electronics.", icon: Tags },
     { title: "Sections", description: "Organize each type into sections such as Men, Women, or Phones.", icon: Boxes },
-    { title: "Dynamic Form Builder", description: "Add fields, configure them, preview, and publish a form for each section.", icon: SlidersHorizontal, planned: true },
+    { title: "Purchase Form Builder", description: "Add custom checkout fields, preview your form, and publish it for customers.", icon: SlidersHorizontal },
     { title: "Public storefront", description: "Customers browse your published products and section details.", icon: Store },
     { title: "Cart → Checkout → Payment", description: "Customers continue through the existing order and payment flow.", icon: CreditCard }
   ];
@@ -71,7 +71,7 @@ export default function StoreSettingsPage() {
             <p>{description}</p>
           </li>)}
         </ol>
-        <p className="storefront-workflow-note" role="note"><SlidersHorizontal size={15} /> Section-level dynamic forms are planned. Until they are available, products use the existing product and variant fields.</p>
+        <p className="storefront-workflow-note" role="note"><SlidersHorizontal size={15} /> Custom purchase form answers are validated at checkout and saved with each order.</p>
       </div>
     </Panel>
     <div className="settings-grid storefront-management-grid">
@@ -81,6 +81,7 @@ export default function StoreSettingsPage() {
           <a className="button subtle compact" href="/dashboard/products"><ShoppingBag size={13} /> Manage products</a>
           <a className="button subtle compact" href="/dashboard/product-types"><Tags size={13} /> Product types</a>
           <a className="button subtle compact" href="/dashboard/sections"><Store size={13} /> Manage sections</a>
+          <a className="button subtle compact" href="/dashboard/purchase-form"><SlidersHorizontal size={13} /> Purchase form</a>
         </div>
       </Panel>
 
