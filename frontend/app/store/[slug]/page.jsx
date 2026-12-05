@@ -769,6 +769,13 @@ export default function StorefrontPage({ params }) {
             </fieldset>}
             {customerAccount ? <>
               <div className="customer-account-checkout"><span>Signed in as <b>{customerAccount.email}</b></span><a href="/customer/orders">My orders</a></div>
+              <h3>Delivery details</h3>
+              <label>Full name<input required minLength="2" value={customer.name} onChange={(event) => setCustomer({ ...customer, name: event.target.value })} /></label>
+              <label>Phone number<input required value={customer.phone} onChange={(event) => setCustomer({ ...customer, phone: event.target.value })} /></label>
+              <label>Email<input type="email" readOnly value={customerAccount.email} /></label>
+              <label>Delivery location <span className="optional-text">Optional</span><input value={customer.location} onChange={(event) => setCustomer({ ...customer, location: event.target.value })} /></label>
+              <label>Delivery address<input required minLength="5" value={customer.address} onChange={(event) => setCustomer({ ...customer, address: event.target.value })} /></label>
+              <label>Delivery instructions <span className="optional-text">Optional</span><textarea rows="2" value={customer.instructions} onChange={(event) => setCustomer({ ...customer, instructions: event.target.value })} /></label>
               <p className="payment-method-note">Choose where you sent the payment from and enter the sender number. The displayed order total is calculated from the selected product and quantity; the business will verify the payment manually.</p>
               <h3>Payment details</h3>
               <fieldset className="store-payment-details">
@@ -777,13 +784,6 @@ export default function StorefrontPage({ params }) {
                 <label>Number payment was sent from<input required type="tel" minLength="5" maxLength="40" autoComplete="tel" value={paymentDetails.senderPhone} onChange={(event) => setPaymentDetails((current) => ({ ...current, senderPhone: event.target.value }))} /></label>
                 <label>Order total<input type="text" readOnly value={money(displayPrice * (Number(quantity) || 0))} /></label>
               </fieldset>
-              <h3>Delivery details</h3>
-              <label>Full name<input required minLength="2" value={customer.name} onChange={(event) => setCustomer({ ...customer, name: event.target.value })} /></label>
-              <label>Phone number<input required value={customer.phone} onChange={(event) => setCustomer({ ...customer, phone: event.target.value })} /></label>
-              <label>Email<input type="email" readOnly value={customerAccount.email} /></label>
-              <label>Delivery location <span className="optional-text">Optional</span><input value={customer.location} onChange={(event) => setCustomer({ ...customer, location: event.target.value })} /></label>
-              <label>Delivery address<input required minLength="5" value={customer.address} onChange={(event) => setCustomer({ ...customer, address: event.target.value })} /></label>
-              <label>Delivery instructions <span className="optional-text">Optional</span><textarea rows="2" value={customer.instructions} onChange={(event) => setCustomer({ ...customer, instructions: event.target.value })} /></label>
             </> : <section className={`customer-auth-panel ${store.tenant.loginPage?.formStyle === "minimal" ? "custom-login-minimal" : ""}`} style={{ "--login-primary": store.tenant.loginPage?.primaryColor || "#2563EB", "--login-secondary": store.tenant.loginPage?.secondaryColor || "#1F2937" }}>
               {store.tenant.loginPage?.logo && <img className="store-login-logo" src={store.tenant.loginPage.logo} alt={`${store.tenant.loginPage.companyName || store.tenant.name} logo`} />}
               <h3>{store.tenant.loginPage?.heading || `Sign in to ${store.tenant.name}`}</h3>
