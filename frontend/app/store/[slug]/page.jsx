@@ -6,6 +6,7 @@ import {
   Search, ShoppingBag, Tag, UserRound, X
 } from "lucide-react";
 import { api, money } from "../../../lib/api";
+import { manualCheckoutProviders } from "../../../lib/payment-providers";
 import "./storefront.css";
 
 const cartKey = (slug) => `vendora-store-cart-${slug}`;
@@ -60,8 +61,7 @@ export default function StorefrontPage({ params }) {
   const [customerAccount, setCustomerAccount] = useState(null);
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState("pay_on_delivery");
-  const [paymentDetails, setPaymentDetails] = useState({ senderName: "", senderPhone: "", transactionReference: "", paidAmount: "", paidAt: "" });
+  const [paymentDetails, setPaymentDetails] = useState({ provider: "", senderPhone: "" });
   const [busy, setBusy] = useState(false);
   const [order, setOrder] = useState(null);
   const [orderError, setOrderError] = useState("");
@@ -141,6 +141,7 @@ export default function StorefrontPage({ params }) {
     setCustomer({ name: "", phone: "", email: "", address: "", location: "", instructions: "" });
     setPurchaseFormFields([]);
     setPurchaseAnswers({});
+    setPaymentDetails({ provider: "", senderPhone: "" });
     const initializeStorefront = async () => {
       let account = null;
       try {
@@ -170,7 +171,6 @@ export default function StorefrontPage({ params }) {
             const draft = JSON.parse(savedDraft);
             if (draft.customer) setCustomer((current) => ({ ...current, ...draft.customer, email: account?.email || draft.customer.email || "" }));
             if (draft.purchaseAnswers && typeof draft.purchaseAnswers === "object") setPurchaseAnswers(draft.purchaseAnswers);
-            if (draft.paymentMethod) setPaymentMethod(draft.paymentMethod);
             if (draft.paymentDetails) setPaymentDetails(draft.paymentDetails);
           } catch {
             window.sessionStorage.removeItem(purchaseDraftKey(slug));
@@ -556,7 +556,6 @@ export default function StorefrontPage({ params }) {
     window.sessionStorage.setItem(purchaseDraftKey(slug), JSON.stringify({
       customer,
       purchaseAnswers,
-      paymentMethod,
       paymentDetails
     }));
     const returnTo = `/store/${encodeURIComponent(slug)}?checkout=1`;
@@ -607,10 +606,10 @@ export default function StorefrontPage({ params }) {
           items: [{ productId: product._id, variantId: variant._id, quantity: requestedQuantity }],
           customer,
           purchaseFields: purchaseAnswers,
-          paymentMethod,
-          ...(paymentMethod === "pay_on_delivery" ? {} : {
-            paymentDetails: { ...paymentDetails, paidAmount: Number(paymentDetails.paidAmount) }
-          })
+          paymentDetails: {
+            ...paymentDetails,
+            paidAmount: Math.round((displayPrice * requestedQuantity + Number.EPSILON) * 100) / 100
+          }
         })
       });
       setOrder(response.order);
@@ -660,7 +659,7 @@ export default function StorefrontPage({ params }) {
       <h1>Discover Our Collection</h1>
       <p>Explore quality products selected just for you.</p>
     </section>
-    {order && <section className="order-confirmation"><CheckCircle2 size={30} /><h2>Order received</h2><p>Your order <b>{order.orderNumber}</b> was saved for this store.</p><div className="confirmation-details"><span>Amount</span><b>{money(order.total)}</b><span>Payment</span><b className="warning-text">Pending verification</b></div><p className="footnote">No payment provider is connected. Your order is pending payment verification.</p><a className="button subtle" href="/customer/orders">View my orders</a></section>}
+    {order && <section className="order-confirmation"><CheckCircle2 size={30} /><h2>Order received</h2><p>Your order <b>{order.orderNumber}</b> was saved for this store.</p><div className="confirmation-details"><span>Amount</span><b>{money(order.total)}</b><span>Payment</span><b className="warning-text">Pending verification</b></div><p className="footnote">Payment details are pending verification by the business.</p><a className="button subtle" href="/customer/orders">View my orders</a></section>}
     <div className="storefront-grid" id="shop">
       <aside id="categories" className="store-filter-sidebar" aria-label="Product types and sections">
         <div className="store-filter-heading"><h2>Shop by type</h2></div>
@@ -756,7 +755,7 @@ export default function StorefrontPage({ params }) {
             <p className="variant-availability"><i /> {variant ? `${variant.stock} available · ${variantSummary(variant) || "Standard option"}` : "Choose an available option."}</p>
             <label htmlFor="store-order-quantity">Quantity</label>
             <div className="store-quantity-stepper"><button type="button" aria-label="Decrease quantity" disabled={Number(quantity) <= 1} onClick={() => setQuantity((current) => Math.max(1, Number(current) - 1))}>−</button><input id="store-order-quantity" type="number" min="1" max={Math.min(50, variant?.stock || 1)} value={quantity} onChange={(event) => setQuantity(event.target.value)} required /><button type="button" aria-label="Increase quantity" disabled={Number(quantity) >= Math.min(50, variant?.stock || 1)} onClick={() => setQuantity((current) => Math.min(Math.min(50, variant?.stock || 1), Number(current) + 1))}>+</button></div>
-            <p className="checkout-selected-subtotal"><span>Selected subtotal</span><b>{money(displayPrice * (Number(quantity) || 0))}</b></p>
+            <p className="checkout-selected-subtotal"><span>Order total</span><b>{money(displayPrice * (Number(quantity) || 0))}</b></p>
             {purchaseFormFields.length > 0 && <fieldset className="store-purchase-custom-fields">
               <legend>Purchase details</legend>
               {purchaseFormFields.map((field) => <label key={field.key}>
@@ -770,17 +769,15 @@ export default function StorefrontPage({ params }) {
             </fieldset>}
             {customerAccount ? <>
               <div className="customer-account-checkout"><span>Signed in as <b>{customerAccount.email}</b></span><a href="/customer/orders">My orders</a></div>
-              <p className="payment-method-note">Online payment processing is not configured. Orders remain pending until the business verifies payment.</p>
+              <p className="payment-method-note">Choose where you sent the payment from and enter the sender number. The displayed order total is calculated from the selected product and quantity; the business will verify the payment manually.</p>
+              <h3>Payment details</h3>
+              <fieldset className="store-payment-details">
+                <legend>Payment form</legend>
+                <label>Payment provider<select required value={paymentDetails.provider} onChange={(event) => setPaymentDetails((current) => ({ ...current, provider: event.target.value }))}><option value="">Choose a provider</option>{manualCheckoutProviders.map((provider) => <option value={provider.id} key={provider.id}>{provider.label}</option>)}</select></label>
+                <label>Number payment was sent from<input required type="tel" minLength="5" maxLength="40" autoComplete="tel" value={paymentDetails.senderPhone} onChange={(event) => setPaymentDetails((current) => ({ ...current, senderPhone: event.target.value }))} /></label>
+                <label>Order total<input type="text" readOnly value={money(displayPrice * (Number(quantity) || 0))} /></label>
+              </fieldset>
               <h3>Delivery details</h3>
-              <label>Payment method<select className="store-payment-method" value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)}><option value="pay_on_delivery">Pay on delivery / arrange with merchant</option><option value="mobile_money">Mobile money (manual verification)</option><option value="bank_transfer">Bank transfer (manual verification)</option></select></label>
-              {paymentMethod !== "pay_on_delivery" && <fieldset className="store-payment-details">
-                <legend>Payment details</legend>
-                <label>Name of sender<input required minLength="2" maxLength="120" autoComplete="name" value={paymentDetails.senderName} onChange={(event) => setPaymentDetails({ ...paymentDetails, senderName: event.target.value })} /></label>
-                <label>Number payment was sent from<input required type="tel" minLength="5" maxLength="40" autoComplete="tel" value={paymentDetails.senderPhone} onChange={(event) => setPaymentDetails({ ...paymentDetails, senderPhone: event.target.value })} /></label>
-                <label>Transaction / reference number<input required minLength="1" maxLength="120" value={paymentDetails.transactionReference} onChange={(event) => setPaymentDetails({ ...paymentDetails, transactionReference: event.target.value })} /></label>
-                <label>Amount sent<input required type="number" min="0.01" max="1000000000" step="0.01" value={paymentDetails.paidAmount} onChange={(event) => setPaymentDetails({ ...paymentDetails, paidAmount: event.target.value })} /></label>
-                <label>Date paid<input required type="date" max={new Date().toISOString().slice(0, 10)} value={paymentDetails.paidAt} onChange={(event) => setPaymentDetails({ ...paymentDetails, paidAt: event.target.value })} /></label>
-              </fieldset>}
               <label>Full name<input required minLength="2" value={customer.name} onChange={(event) => setCustomer({ ...customer, name: event.target.value })} /></label>
               <label>Phone number<input required value={customer.phone} onChange={(event) => setCustomer({ ...customer, phone: event.target.value })} /></label>
               <label>Email<input type="email" readOnly value={customerAccount.email} /></label>

@@ -16,6 +16,11 @@ import {
 } from "./models.js";
 import { calculateSubtotal } from "./commerce.js";
 import {
+  checkoutPaymentDetailsSchema,
+  checkoutPaymentMethod,
+  paymentAmountMatchesTotal
+} from "./checkout-payment.js";
+import {
   purchaseFormAnswersSchema,
   purchaseFormFieldsSchema,
   validatePurchaseFormAnswers
@@ -343,17 +348,7 @@ const orderSchema = z.object({
   productId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
   variantId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
   quantity: z.number().int().min(1).max(50).optional(),
-  paymentMethod: z.enum(["pay_on_delivery", "mobile_money", "bank_transfer"]).optional().default("pay_on_delivery"),
-  paymentDetails: z.object({
-    senderName: z.string().trim().min(2).max(120),
-    senderPhone: z.string().trim().min(5).max(40),
-    transactionReference: z.string().trim().min(1).max(120),
-    paidAmount: z.number().finite().positive().max(1_000_000_000),
-    paidAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
-      const date = new Date(`${value}T00:00:00.000Z`);
-      return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-    }, "Enter a valid payment date.")
-  }).optional(),
+  paymentDetails: checkoutPaymentDetailsSchema,
   customer: z.object({
     name: z.string().trim().min(2).max(120),
     phone: z.string().trim().min(5).max(40),
@@ -369,11 +364,7 @@ const orderSchema = z.object({
   const lines = input.items || [{ productId: input.productId, variantId: input.variantId }];
   const uniqueLines = new Set(lines.map((line) => `${line.productId}:${line.variantId}`));
   return uniqueLines.size === lines.length;
-}, { message: "Each product option can appear only once in the order; update its quantity instead." })
-  .refine((input) => input.paymentMethod === "pay_on_delivery" || Boolean(input.paymentDetails), {
-    path: ["paymentDetails"],
-    message: "Payment sender and transaction details are required for this payment method."
-  });
+}, { message: "Each product option can appear only once in the order; update its quantity instead." });
 const orderChatAccessSchema = z.object({
   name: z.string().trim().min(2).max(120),
   phone: z.string().trim().min(5).max(40)
@@ -3997,6 +3988,10 @@ api.post("/store/:slug/orders", authLimiter, authenticateCustomer, async (req, r
     }
 
     const subtotal = roundCurrency(snapshots.reduce((sum, item) => sum + item.lineTotal, 0));
+    if (!paymentAmountMatchesTotal(input.paymentDetails.paidAmount, subtotal)) {
+      await rollbackReservations();
+      return res.status(400).json({ error: "Payment amount must match the order total." });
+    }
     const orderNumber = `ORD-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
     const order = await Order.create({
       tenantId: tenant._id,
@@ -4009,7 +4004,7 @@ api.post("/store/:slug/orders", authLimiter, authenticateCustomer, async (req, r
       items: snapshots,
       subtotal,
       deliveryFee: 0,
-      paymentMethod: input.paymentMethod,
+      paymentMethod: checkoutPaymentMethod(input.paymentDetails.provider),
       paymentDetails: input.paymentDetails,
       total: subtotal
     });
@@ -4025,7 +4020,7 @@ api.post("/store/:slug/orders", authLimiter, authenticateCustomer, async (req, r
     return res.status(201).json({
       order,
       accessToken: createOrderChatToken(conversation, req.customer._id, order._id),
-      paymentNotice: "Payment integrations are not configured. This order remains pending payment."
+      paymentNotice: "Payment details were submitted. This order remains pending until the business verifies the payment."
     });
   } catch (error) {
     if (error.code === 11000 && reservedItems.length) {
