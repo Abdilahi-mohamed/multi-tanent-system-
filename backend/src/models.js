@@ -227,11 +227,12 @@ const orderSchema = new Schema(
     paymentMethod: { type: String, enum: ["pay_on_delivery", "mobile_money", "bank_transfer"], default: "pay_on_delivery" },
     paymentDetails: {
       type: new Schema({
-        senderName: { type: String, required: true, trim: true },
+        provider: { type: String, enum: ["edahab", "zaad", "bank_transfer", "sahal", "evc_plus"], required: true },
+        senderName: { type: String, trim: true, default: "" },
         senderPhone: { type: String, required: true, trim: true },
-        transactionReference: { type: String, required: true, trim: true },
+        transactionReference: { type: String, trim: true, default: "" },
         paidAmount: { type: Number, required: true, min: 0.01 },
-        paidAt: { type: Date, required: true }
+        paidAt: { type: Date }
       }, { _id: false }),
       default: undefined
     },

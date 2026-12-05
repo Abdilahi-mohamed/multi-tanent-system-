@@ -183,6 +183,7 @@ test("orders preserve customer delivery and exact purchased variant snapshots", 
     total: 66,
     paymentMethod: "mobile_money",
     paymentDetails: {
+      provider: "zaad",
       senderName: "Store Customer",
       senderPhone: "+123456789",
       transactionReference: "TXN-12345",
@@ -198,6 +199,7 @@ test("orders preserve customer delivery and exact purchased variant snapshots", 
   assert.equal(order.items[0].variantAttributes[0].value, "Linen");
   assert.equal(order.items.length, 2);
   assert.equal(order.total, 66);
+  assert.equal(order.paymentDetails.provider, "zaad");
   assert.equal(order.paymentDetails.transactionReference, "TXN-12345");
   assert.equal(order.paymentDetails.paidAmount, 66);
   assert.equal(order.paymentDetails.paidAt.toISOString().slice(0, 10), "2026-11-14");

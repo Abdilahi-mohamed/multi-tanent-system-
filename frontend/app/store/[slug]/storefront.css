@@ -384,9 +384,9 @@
   .vendora-shop .store-section-card-grid > i,
   .vendora-shop .store-product-skeletons > i { animation: none; }
 }
-.vendora-shop .store-purchase-custom-fields { display: flex; flex-direction: column; gap: 10px; margin: 2px 0; padding: 13px; border: 1px solid var(--shop-line); border-radius: 8px; }
+.vendora-shop .store-purchase-custom-fields { display: flex; flex-direction: column; gap: 14px; margin: 4px 0; padding: 16px; border: 1px solid var(--shop-line); border-radius: 8px; }
 .vendora-shop .store-purchase-custom-fields legend { padding: 0 6px; color: var(--shop-ink); font-size: 11px; font-weight: 700; }
-.vendora-shop .store-purchase-custom-fields label { display: flex; flex-direction: column; gap: 5px; }
+.vendora-shop .store-purchase-custom-fields label { display: flex; flex-direction: column; gap: 7px; }
 .vendora-shop .store-purchase-custom-fields .purchase-required-mark { color: #b91c1c; }
 @media (max-width: 600px) {
   .vendora-shop .store-purchase-custom-fields { padding: 10px; }
@@ -460,20 +460,33 @@
 .vendora-shop .store-purchase-modal form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 .vendora-shop .store-purchase-modal form > label {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   color: var(--shop-copy);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
+.vendora-shop .store-purchase-modal :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  min-height: 44px;
+  padding: 11px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.vendora-shop .store-purchase-modal textarea { min-height: 88px; }
+.vendora-shop .store-purchase-modal input[readonly] { background: var(--shop-soft); color: var(--shop-copy); }
 .vendora-shop .store-purchase-modal form > h3 {
-  margin: 4px 0 0;
+  margin: 8px 0 0;
   font-size: 14px;
 }
+.vendora-shop .store-purchase-modal .store-purchase-custom-fields { gap: 14px; padding: 16px; }
+.vendora-shop .store-purchase-modal .store-purchase-custom-fields label { gap: 7px; }
+.vendora-shop .store-purchase-modal .store-payment-details { grid-template-columns: 1fr; gap: 14px; padding: 16px; }
+.vendora-shop .store-purchase-modal .store-payment-details label { gap: 7px; font-size: 11px; }
 .vendora-shop .store-purchase-modal .customer-auth-panel {
   display: flex;
   flex-direction: column;

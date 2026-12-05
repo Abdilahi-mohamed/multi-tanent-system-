@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import { api, money, shortDate } from "../../../lib/api";
+import { manualCheckoutProviders } from "../../../lib/payment-providers";
 import { LoadingState, PageHeader, Panel, StatusPill } from "../../../components/AppShell";
 
 const filters = ["all", "pending_payment", "new", "processing", "ready", "shipped", "delivered", "cancelled"];
@@ -90,10 +91,10 @@ export default function OrdersPage() {
         <div className="order-dialog-content">
           <div className="order-lines">{selectedItems.map((item, index) => <div className="order-detail-product" key={`${item.productId}-${item.variantId}-${index}`}>{item.imageUrl ? <img src={item.imageUrl} alt={item.name} /> : <span className="square-logo">PR</span>}<div><b>{item.name}</b><small>{item.sectionName || "Product"} · {item.variant || "Standard"}</small><small>SKU {item.sku || "—"} · Size {item.size || "—"} · Color {item.color || "—"}</small><small>{money(item.unitPrice)} each × {item.quantity} = {money(item.lineTotal ?? item.unitPrice * item.quantity)}</small></div></div>)}</div>
           <div className="order-totals"><span>Subtotal</span><b>{money(selectedOrder.subtotal)}</b><span>Delivery fee</span><b>{money(selectedOrder.deliveryFee)}</b><span>Discount</span><b>{money(selectedOrder.discount)}</b><span>Order total</span><b>{money(selectedOrder.total)}</b></div>
-          <div className="order-statuses"><span>Payment · <StatusPill tone={selectedOrder.paymentStatus}>{selectedOrder.paymentStatus}</StatusPill></span><span>Fulfillment · <StatusPill tone={selectedOrder.fulfillmentStatus}>{selectedOrder.fulfillmentStatus}</StatusPill></span><span>Payment method · <b>{selectedOrder.paymentMethod?.replaceAll("_", " ") || "Pay on delivery"}</b></span></div>
+          <div className="order-statuses"><span>Payment · <StatusPill tone={selectedOrder.paymentStatus}>{selectedOrder.paymentStatus}</StatusPill></span><span>Fulfillment · <StatusPill tone={selectedOrder.fulfillmentStatus}>{selectedOrder.fulfillmentStatus}</StatusPill></span><span>Payment method · <b>{manualCheckoutProviders.find((provider) => provider.id === selectedOrder.paymentDetails?.provider)?.label || selectedOrder.paymentMethod?.replaceAll("_", " ") || "Pay on delivery"}</b></span></div>
           {selectedOrder.paymentDetails && <section className="payment-submission-details">
             <h3>Submitted payment details</h3>
-            <dl><dt>Sender</dt><dd>{selectedOrder.paymentDetails.senderName}</dd><dt>Sender number</dt><dd>{selectedOrder.paymentDetails.senderPhone}</dd><dt>Transaction reference</dt><dd>{selectedOrder.paymentDetails.transactionReference}</dd><dt>Amount sent</dt><dd>{money(selectedOrder.paymentDetails.paidAmount)}</dd><dt>Date paid</dt><dd>{new Date(selectedOrder.paymentDetails.paidAt).toLocaleDateString()}</dd></dl>
+            <dl><dt>Provider</dt><dd>{manualCheckoutProviders.find((provider) => provider.id === selectedOrder.paymentDetails.provider)?.label || selectedOrder.paymentDetails.provider}</dd><dt>Sender number</dt><dd>{selectedOrder.paymentDetails.senderPhone}</dd><dt>Amount</dt><dd>{money(selectedOrder.paymentDetails.paidAmount)}</dd>{selectedOrder.paymentDetails.senderName && <><dt>Sender</dt><dd>{selectedOrder.paymentDetails.senderName}</dd></>}{selectedOrder.paymentDetails.transactionReference && <><dt>Transaction reference</dt><dd>{selectedOrder.paymentDetails.transactionReference}</dd></>}{selectedOrder.paymentDetails.paidAt && <><dt>Date paid</dt><dd>{new Date(selectedOrder.paymentDetails.paidAt).toLocaleDateString()}</dd></>}</dl>
           </section>}
           {selectedOrder.customFields?.length > 0 && <section className="payment-submission-details">
             <h3>Purchase form responses</h3>

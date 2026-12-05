@@ -49,3 +49,11 @@ export const paymentProviders = [
     description: "No customer checkout bank integration is configured. Withdrawals and payouts are separate operations."
   }
 ];
+
+export const manualCheckoutProviders = [
+  { id: "edahab", label: "eDahab — Somtel" },
+  { id: "zaad", label: "ZAAD — Telesom" },
+  { id: "bank_transfer", label: "Bank account" },
+  { id: "sahal", label: "SAHAL — Golis" },
+  { id: "evc_plus", label: "EVC Plus — Hormuud" }
+];
