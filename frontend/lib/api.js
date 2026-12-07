@@ -1,25 +1,10 @@
+import { normalizeApiBaseUrl } from "./api-url.mjs";
+
 const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
-const API_URL = configuredApiUrl || (process.env.NODE_ENV === "production" ? "" : "http://localhost:4000/api");
+const API_URL = normalizeApiBaseUrl(configuredApiUrl, process.env.NODE_ENV === "production");
 const inFlightGetRequests = new Map();
 
 export function apiUrl(path) {
-  if (!API_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL must be set to the production API URL before building the frontend.");
-  }
-
-  let baseUrl;
-  try {
-    baseUrl = new URL(API_URL);
-  } catch {
-    throw new Error("NEXT_PUBLIC_API_URL must be a valid absolute HTTP(S) URL.");
-  }
-  if (!["http:", "https:"].includes(baseUrl.protocol)) {
-    throw new Error("NEXT_PUBLIC_API_URL must use HTTP or HTTPS.");
-  }
-  if (process.env.NODE_ENV === "production" && ["localhost", "127.0.0.1", "::1"].includes(baseUrl.hostname)) {
-    throw new Error("NEXT_PUBLIC_API_URL cannot point to localhost in production.");
-  }
-
   return `${API_URL}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
