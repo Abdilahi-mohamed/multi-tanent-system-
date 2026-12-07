@@ -43,6 +43,10 @@ Set `NEXT_PUBLIC_API_URL` to the backend's public URL plus `/api`, for example `
 
 Deploy the backend first and use its URL when configuring the frontend. After the frontend is deployed, set the backend's `CLIENT_ORIGIN` to the frontend's exact HTTPS origin and redeploy the backend. For Google sign-in, configure the backend's `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_OAUTH_REDIRECT_URI` (`https://your-api.onrender.com/api/auth/google/callback`), and register that exact callback URL with Google.
 
+### Deploying the frontend on Vercel
+
+Set `NEXT_PUBLIC_API_URL` in the Vercel project's environment variables to the backend's public HTTPS URL ending in `/api` (for example, `https://your-api.onrender.com/api`) for every environment you deploy. This public variable is embedded when Next.js builds the frontend, so redeploy after changing it. The backend must set `CLIENT_ORIGIN` to the exact HTTPS Vercel frontend origin; add each required preview origin explicitly rather than allowing arbitrary origins. Production builds reject missing or localhost API URLs, and the backend refuses to start in production without an explicit HTTPS `CLIENT_ORIGIN`.
+
 ## Local setup
 
 1. Copy `backend/.env.example` to `backend/.env`. Set `MONGODB_URI`, provide a random `JWT_SECRET` of at least 32 characters, and set `PAYMENT_CREDENTIAL_ENCRYPTION_KEY` to a separate high-entropy secret of at least 32 bytes. Keep this key only in the backend environment or a secrets manager; stored payment credentials cannot be decrypted without it. Set `SEED_DEMO_PASSWORD` to a password with 12 or more characters. If Node cannot resolve Atlas SRV records on your network, set `MONGODB_DNS_SERVERS` to a reachable DNS server IP.

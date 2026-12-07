@@ -36,6 +36,9 @@ const app = express();
 const api = express.Router();
 
 function getClientOrigins() {
+  if (process.env.NODE_ENV === "production" && !process.env.CLIENT_ORIGIN?.trim()) {
+    throw new Error("CLIENT_ORIGIN must be explicitly configured in production.");
+  }
   const configuredOrigins = (process.env.CLIENT_ORIGIN || "http://localhost:3000")
     .split(",")
     .map((origin) => origin.trim())
@@ -54,6 +57,8 @@ function getClientOrigins() {
         allowedOrigins.add(url.origin);
       }
     }
+  } else if ([...allowedOrigins].some((origin) => new URL(origin).protocol !== "https:")) {
+    throw new Error("CLIENT_ORIGIN must use HTTPS in production.");
   }
 
   return [...allowedOrigins];
@@ -77,6 +82,19 @@ app.use(
     credentials: true
   })
 );
+app.use((req, res, next) => {
+  res.on("finish", () => {
+    if (res.statusCode >= 400) {
+      const log = res.statusCode >= 500 ? console.error : console.warn;
+      log("HTTP request completed with an error status.", {
+        method: req.method,
+        path: req.path,
+        status: res.statusCode
+      });
+    }
+  });
+  next();
+});
 app.use(express.json({ limit: "1mb" }));
 app.use("/api", api);
 
@@ -1165,8 +1183,10 @@ api.get("/health", (_req, res) => {
   const dbState = mongoose.connection.readyState;
   const database = dbState === 1 ? "healthy" : dbState === 2 ? "degraded" : "unavailable";
   res.status(dbState === 1 ? 200 : 503).json({
-    status: dbState === 1 ? "healthy" : "unavailable",
-    checks: { api: "healthy", database }
+    status: dbState === 1 ? "healthy" : database === "degraded" ? "degraded" : "unavailable",
+    checks: { api: "healthy", database },
+    uptimeSeconds: Math.floor(process.uptime()),
+    timestamp: new Date().toISOString()
   });
 });
 
