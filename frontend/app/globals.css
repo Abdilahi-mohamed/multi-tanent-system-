@@ -1306,8 +1306,8 @@ td b { color: var(--text); font-size: 9px; font-weight: 600; }
 .login-card input[type="checkbox"] { width: 15px; min-height: 15px; margin: 0; padding: 0; accent-color: var(--focus); }
 .customer-login-card form small, .customer-auth-privacy { color: #ccc; font-size: 8px; }
 .customer-auth-privacy { margin: 2px 0 0; text-align: center; }
-.customer-password-control { position: relative; display: block; width: 100%; }
-.customer-password-control > input { padding-right: 38px; }
+.customer-password-control, .login-password-control { position: relative; display: block; width: 100%; }
+.customer-password-control > input, .login-password-control > input { padding-right: 38px; }
 .customer-password-toggle { position: absolute; top: 50%; right: 8px; display: grid; width: 24px; height: 24px; place-items: center; padding: 0; transform: translateY(-50%); border: 0; background: transparent; color: #9ca3af; cursor: pointer; }
 .customer-password-toggle:hover, .customer-password-toggle:focus-visible { color: #fff; }
 .store-brand .brand-mark img, .customer-orders-header .brand-mark img { width: 100%; height: 100%; object-fit: contain; }
