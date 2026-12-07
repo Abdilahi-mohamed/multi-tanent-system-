@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { LockKeyhole, Store } from "lucide-react";
+import { Eye, EyeOff, LockKeyhole, Store } from "lucide-react";
 import { api, setToken } from "../../lib/api";
 import CustomerLoginForm from "../../components/CustomerLoginForm";
 
@@ -13,6 +13,7 @@ export default function LoginPage() {
   const [loginContext, setLoginContext] = useState(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -51,7 +52,7 @@ export default function LoginPage() {
       <p>Sign in to your secure workspace.</p>
       <form onSubmit={submit}>
         <label>Username<input type="text" autoComplete="username" autoCapitalize="none" required value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Enter your username" /></label>
-        <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" /></label>
+        <label>Password<span className="login-password-control"><input id="platform-login-password" type={showPassword ? "text" : "password"} autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" /><button className="customer-password-toggle" type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Hide password" : "Show password"} aria-controls="platform-login-password" aria-pressed={showPassword}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></span></label>
         <label className="remember-me-option"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} /> Remember me</label>
         {error && <div className="inline-error">{error}</div>}
         <button className="button primary full-width" type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>

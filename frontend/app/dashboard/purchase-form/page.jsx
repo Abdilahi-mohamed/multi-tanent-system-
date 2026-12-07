@@ -130,7 +130,7 @@ export default function PurchaseFormPage() {
     {notice && <p className="inline-success" role="status">{notice}</p>}
     <Panel title="Customer fields" action={<span className="purchase-form-count">{fields.length} / 30 fields</span>}>
       {loading ? <LoadingState /> : <>
-        <p className="purchase-form-intro">Standard name, phone, and delivery fields remain available at checkout. Add business-specific questions below; submitted answers are saved with each order.</p>
+        <p className="purchase-form-intro">Standard name, phone, and delivery fields remain available at checkout. Add business-specific questions below; submitted answers are saved with each order. Save draft keeps changes private. Preview and publish the form for these fields to appear in this company’s checkout.</p>
         <div className="purchase-form-fields">
           {fields.map((field, index) => <article className="purchase-field-card" key={field.key}>
             <header><b>Field {index + 1}</b><div className="purchase-field-actions">
