@@ -11,6 +11,13 @@ const mongoUri = process.env.MONGODB_URI;
 let server;
 let shutdownPromise;
 
+mongoose.connection.on("connected", () => console.log("MongoDB connection established."));
+mongoose.connection.on("reconnected", () => console.log("MongoDB connection restored."));
+mongoose.connection.on("disconnected", () => console.error("MongoDB connection lost; Mongoose will attempt to reconnect."));
+mongoose.connection.on("error", (error) => {
+  console.error("MongoDB connection error.", { name: error.name, code: error.code });
+});
+
 async function apiAlreadyHealthy() {
   try {
     const response = await fetch(`http://127.0.0.1:${port}/api/health`, {
@@ -59,6 +66,17 @@ process.on("uncaughtExceptionMonitor", (error, origin) => {
   console.error(`Backend terminated after ${origin}: ${safeStartupError(error)}`);
 });
 
+process.on("unhandledRejection", (reason) => {
+  console.error(`Backend received an unhandled promise rejection: ${safeStartupError(reason)}`);
+  const forceExit = setTimeout(() => process.exit(1), 10000);
+  shutdown("unhandledRejection")
+    .catch((error) => console.error(`Backend shutdown after rejection failed: ${safeStartupError(error)}`))
+    .finally(() => {
+      clearTimeout(forceExit);
+      process.exit(1);
+    });
+});
+
 async function startServer() {
   let phase = "environment validation";
   try {
@@ -88,7 +106,10 @@ async function startServer() {
     configureMongoDns();
 
     phase = "MongoDB connection";
-    await mongoose.connect(mongoUri);
+    await mongoose.connect(mongoUri, {
+      serverSelectionTimeoutMS: 10000,
+      heartbeatFrequencyMS: 10000
+    });
 
     phase = "ProductSection index initialization";
     await ProductSection.createIndexes();
@@ -133,13 +154,27 @@ async function startServer() {
 async function shutdown(signal) {
   if (shutdownPromise) return shutdownPromise;
   shutdownPromise = (async () => {
+    let shutdownError;
     if (server) {
-      await new Promise((resolve, reject) => {
-        server.close((error) => error ? reject(error) : resolve());
-      });
+      try {
+        await new Promise((resolve, reject) => {
+          server.close((error) => error ? reject(error) : resolve());
+        });
+      } catch (error) {
+        shutdownError = error;
+        console.error(`HTTP server shutdown failed: ${safeStartupError(error)}`);
+      }
     }
-    if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+    if (mongoose.connection.readyState !== 0) {
+      try {
+        await mongoose.disconnect();
+      } catch (error) {
+        shutdownError ||= error;
+        console.error(`MongoDB shutdown failed: ${safeStartupError(error)}`);
+      }
+    }
     console.log(`Aura API stopped after ${signal}.`);
+    if (shutdownError) throw shutdownError;
   })();
   return shutdownPromise;
 }
