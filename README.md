@@ -14,12 +14,14 @@ The shared interface follows the requested palette: navy `#0F172A`, blue `#2563E
 
 ## Deploying on Render
 
-This repository contains two apps, so deploy them as separate Render **Web Services** from the same Git repository. Select the `Node` runtime for both services.
+This repository contains two apps, so deploy them as separate Render **Web Services** from the same Git repository. Select the `Node` runtime for both services. Use an always-on backend service tier: a host that sleeps idle services will interrupt the first login/API request while the server and MongoDB connection start, even when the application code is healthy.
+
+The root `render.yaml` defines the always-on Vendora API service, its Node build/start commands, production mode, and `/api/health` check. Create the backend from this Blueprint and provide `MONGODB_URI` and `CLIENT_ORIGIN` when Render prompts for them. `CLIENT_ORIGIN` must be the exact HTTPS origin of the deployed frontend; comma-separate explicitly approved origins if needed. Render generates `JWT_SECRET` and `PAYMENT_CREDENTIAL_ENCRYPTION_KEY` on initial service creation. Keep those values in Render and do not regenerate the payment encryption key after storing credentials, or existing encrypted payment credentials cannot be decrypted.
 
 ### Backend API
 
 - **Root Directory:** `backend`
-- **Build Command:** `npm ci`
+- **Build Command:** `npm ci && npm run build`
 - **Start Command:** `npm start`
 - **Health Check Path:** `/api/health`
 
