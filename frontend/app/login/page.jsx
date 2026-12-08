@@ -31,7 +31,11 @@ export default function LoginPage() {
     setError("");
     setBusy(true);
     try {
-      const result = await api("/auth/login", { method: "POST", body: JSON.stringify({ identifier: username, password, rememberMe }) });
+      const result = await api("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ identifier: username, password, rememberMe }),
+        retryOnNetworkError: true
+      });
       setToken(result.token);
       router.replace(result.user.role === "super_admin" ? "/super-admin/overview" : "/dashboard");
     } catch (reason) {

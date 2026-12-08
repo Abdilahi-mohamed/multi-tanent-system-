@@ -45,3 +45,8 @@ export function normalizeApiBaseUrl(value, production = false) {
   url.pathname = `/${segments.join("/")}`;
   return `${url.origin}${url.pathname}`;
 }
+
+export function normalizeApiPath(path) {
+  const endpoint = (path.startsWith("/") ? path : `/${path}`).replace(/^\/api(?=\/|[?#]|$)/i, "");
+  return endpoint || "/";
+}

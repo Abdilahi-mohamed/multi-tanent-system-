@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeApiBaseUrl } from "./api-url.mjs";
+import { normalizeApiBaseUrl, normalizeApiPath } from "./api-url.mjs";
 
 test("API base URL uses exactly one /api suffix", () => {
   assert.equal(normalizeApiBaseUrl("https://api.example.test", true), "https://api.example.test/api");
@@ -17,4 +17,11 @@ test("production API URL requires an absolute public HTTPS URL", () => {
 
 test("development can use the local API fallback", () => {
   assert.equal(normalizeApiBaseUrl("", false), "http://localhost:4000/api");
+});
+
+test("API endpoint paths do not add a duplicate /api prefix", () => {
+  const baseUrl = normalizeApiBaseUrl("https://api.example.test/api", true);
+  assert.equal(`${baseUrl}${normalizeApiPath("/health")}`, "https://api.example.test/api/health");
+  assert.equal(`${baseUrl}${normalizeApiPath("/api/health")}`, "https://api.example.test/api/health");
+  assert.equal(`${baseUrl}${normalizeApiPath("api/auth/login")}`, "https://api.example.test/api/auth/login");
 });
